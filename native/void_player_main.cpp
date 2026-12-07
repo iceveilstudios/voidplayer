@@ -102,16 +102,16 @@ int main(int argc, char** argv)
             lua_pop(state, 1);
             status = luaL_dostring(
                 state,
-                "package.path = 'lua/?.lua;lua/?/init.lua;' .. package.path\\n"
-                "local modules = {\\n"
-                "  'void.app', 'void.artwork', 'void.dialogs', 'void.history',\\n"
-                "  'void.json', 'void.library', 'void.metadata', 'void.playlist',\\n"
-                "  'void.screen', 'void.settings', 'void.theme', 'void.util'\\n"
-                "}\\n"
-                "for _, name in ipairs(modules) do require(name) end\\n"
+                "package.path = 'lua/?.lua;lua/?/init.lua;' .. package.path\n"
+                "local modules = {\n"
+                "  'void.app', 'void.artwork', 'void.dialogs', 'void.history',\n"
+                "  'void.json', 'void.library', 'void.metadata', 'void.playlist',\n"
+                "  'void.screen', 'void.settings', 'void.theme', 'void.util'\n"
+                "}\n"
+                "for _, name in ipairs(modules) do require(name) end\n"
             );
             if (status == LUA_OK) {
-                std::printf("Lua script and modules OK: %s\\n", script_path);
+                std::printf("Lua script and modules OK: %s\n", script_path);
             }
         } else if (status == LUA_OK) {
             status = lua_pcall(state, 0, LUA_MULTRET, 0);
