@@ -148,6 +148,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
             player:set_shuffle(state.shuffle)
         elseif repeat_clicked then
             state.repeat_mode = ((state.repeat_mode or 0) + 1) % 3
+            player:set_repeat(false)
         elseif util.hit(mx, my, bx, by - 6, bw, 22) and state.duration > 0 then
             local amount = math.max(0, math.min(1, (mx - bx) / bw))
             player:set_position_ms(math.floor(state.duration * amount))
