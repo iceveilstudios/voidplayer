@@ -9,8 +9,6 @@ extern "C" {
 #endif
 
 /* Internal C++ helpers exposed through a small C-compatible boundary. */
-uint32_t ve_cpp_queue_random_next(uint32_t* state);
-
 int ve_cpp_queue_next(
     size_t queue_count,
     int current_index,
