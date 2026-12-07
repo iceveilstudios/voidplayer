@@ -223,18 +223,22 @@ if(WIN32 AND MSVC)
     string(REGEX REPLACE "^[^:]+: *" "" VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
     string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
 
-    get_filename_component(VOID_DOTNET_ROOT "${DOTNET_EXECUTABLE}" DIRECTORY)
-    file(GLOB_RECURSE VOID_AOT_GC_CANDIDATES
-        "${VOID_NUGET_GLOBAL_PACKAGES}/microsoft.netcore.app.runtime.aot.win-x64/Runtime.WorkstationGC.lib"
-        "${VOID_DOTNET_ROOT}/packs/Microsoft.NETCore.App.Runtime.AOT.win-x64/Runtime.WorkstationGC.lib"
-        "${VOID_NUGET_GLOBAL_PACKAGES}/runtime.win-x64.microsoft.dotnet.ilcompiler/Runtime.WorkstationGC.lib"
+    # .NET 8 stores the Windows NativeAOT linker inputs under:
+    # <NuGet global packages>/runtime.win-x64.microsoft.dotnet.ilcompiler/<version>/sdk
+    # They are not located at the package root.
+    file(GLOB VOID_AOT_SDK_CANDIDATES LIST_DIRECTORIES true
+        "${VOID_NUGET_GLOBAL_PACKAGES}/runtime.win-x64.microsoft.dotnet.ilcompiler/*/sdk"
     )
-    list(SORT VOID_AOT_GC_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
+    list(SORT VOID_AOT_SDK_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
 
     set(VOID_AOT_SDK_DIR "")
-    foreach(candidate IN LISTS VOID_AOT_GC_CANDIDATES)
-        get_filename_component(candidate_dir "${candidate}" DIRECTORY)
-        if(EXISTS "${candidate_dir}/System.Globalization.Native.Aot.lib"
+    foreach(candidate_dir IN LISTS VOID_AOT_SDK_CANDIDATES)
+        if(EXISTS "${candidate_dir}/dllmain.obj"
+            AND EXISTS "${candidate_dir}/bootstrapperdll.obj"
+            AND EXISTS "${candidate_dir}/Runtime.WorkstationGC.lib"
+            AND EXISTS "${candidate_dir}/eventpipe-disabled.lib"
+            AND EXISTS "${candidate_dir}/Runtime.VxsortDisabled.lib"
+            AND EXISTS "${candidate_dir}/System.Globalization.Native.Aot.lib"
             AND EXISTS "${candidate_dir}/System.IO.Compression.Native.Aot.lib")
             set(VOID_AOT_SDK_DIR "${candidate_dir}")
             break()
@@ -243,13 +247,16 @@ if(WIN32 AND MSVC)
 
     if(VOID_AOT_SDK_DIR STREQUAL "")
         message(FATAL_ERROR
-            "NativeAOT runtime libraries were not found in the restored "
-            "runtime.win-x64.microsoft.dotnet.ilcompiler package."
+            "NativeAOT SDK libraries were not found. Expected the .NET 8 toolchain "
+            "under '${VOID_NUGET_GLOBAL_PACKAGES}/runtime.win-x64.microsoft.dotnet.ilcompiler/<version>/sdk'."
         )
     endif()
 
-    # These are the native inputs used by the .NET 8 NativeAOT Windows target.
+    message(STATUS "Using NativeAOT SDK: ${VOID_AOT_SDK_DIR}")
+
+    # Match the native inputs used by the .NET 8 NativeAOT Windows target.
     set(VOID_AOT_RUNTIME_FILES
+        dllmain.obj
         bootstrapperdll.obj
         Runtime.WorkstationGC.lib
         eventpipe-disabled.lib
