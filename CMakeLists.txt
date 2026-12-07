@@ -215,7 +215,7 @@ if(NOT VOID_AOT_RESTORE_RESULT EQUAL 0)
 endif()
 
 execute_process(
-    COMMAND "${DOTNET_EXECUTABLE}" nuget locals global-packages --list --force-english-output
+    COMMAND "${DOTNET_EXECUTABLE}" nuget locals global-packages --list
     OUTPUT_VARIABLE VOID_NUGET_LOCALS
     OUTPUT_STRIP_TRAILING_WHITESPACE
     RESULT_VARIABLE VOID_NUGET_LOCALS_RESULT
@@ -287,9 +287,18 @@ if(WIN32)
     endforeach()
 
     if(VOID_AOT_SDK_DIR STREQUAL "")
+        set(VOID_AOT_PACKAGE_DIAGNOSTIC "")
+        foreach(package_dir IN LISTS VOID_AOT_PACKAGE_CANDIDATES)
+            file(GLOB candidate_files LIST_DIRECTORIES false "${package_dir}/sdk/*")
+            string(JOIN "\n  " candidate_file_list ${candidate_files})
+            string(APPEND VOID_AOT_PACKAGE_DIAGNOSTIC
+                "\nPackage: ${package_dir}\n  ${candidate_file_list}")
+        endforeach()
         message(FATAL_ERROR
-            "Windows NativeAOT linker inputs were not found in "
-            "'${VOID_NUGET_GLOBAL_PACKAGES}/${VOID_AOT_PACKAGE_NAME}/<version>/sdk'."
+            "Windows NativeAOT linker inputs were not found. "
+            "NuGet root: '${VOID_NUGET_GLOBAL_PACKAGES}'. "
+            "Expected package: '${VOID_AOT_PACKAGE_NAME}'."
+            "${VOID_AOT_PACKAGE_DIAGNOSTIC}"
         )
     endif()
 
