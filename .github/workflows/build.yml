@@ -31,7 +31,9 @@ jobs:
         run: cmake --build build/native-engine --config Release --parallel 2
 
       - name: Smoke test Lua runtime
-        run: ./build/native-engine/bin/Release/void-player.exe --version
+        run: |
+          ./build/native-engine/bin/Release/void-player.exe --version
+          ./build/native-engine/bin/Release/void-player.exe
 
       - name: Set up Python
         uses: actions/setup-python@v6
