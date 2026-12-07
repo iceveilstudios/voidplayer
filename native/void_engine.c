@@ -54,7 +54,7 @@ static void ve_release_sound(ve_context* context)
 
 static uint64_t ve_seconds_to_ms(float seconds)
 {
-    if (seconds <= 0.0f) {
+    if (!(seconds > 0.0f)) {
         return 0;
     }
 
