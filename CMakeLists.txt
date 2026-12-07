@@ -301,141 +301,111 @@ if(VOID_NUGET_GLOBAL_PACKAGES STREQUAL "")
     )
 endif()
 
-set(VOID_AOT_PACKAGE_NAME "runtime.${VOID_PERFORMANCE_RID}.microsoft.dotnet.ilcompiler")
-file(GLOB VOID_AOT_PACKAGE_CANDIDATES LIST_DIRECTORIES true
-    "${VOID_NUGET_GLOBAL_PACKAGES}/${VOID_AOT_PACKAGE_NAME}/*"
+# .NET 10 moved the RID-specific native runtime libraries out of the
+# runtime.<rid>.Microsoft.DotNet.ILCompiler package. They now live in
+# Microsoft.NETCore.App.Runtime.NativeAOT.<rid>/runtimes/<rid>/native.
+set(VOID_AOT_PACKAGE_NAME "microsoft.netcore.app.runtime.nativeaot.${VOID_PERFORMANCE_RID}")
+file(GLOB VOID_AOT_NATIVE_CANDIDATES LIST_DIRECTORIES true
+    "${VOID_NUGET_GLOBAL_PACKAGES}/${VOID_AOT_PACKAGE_NAME}/*/runtimes/${VOID_PERFORMANCE_RID}/native"
 )
-list(SORT VOID_AOT_PACKAGE_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
+list(SORT VOID_AOT_NATIVE_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
 
-set(VOID_AOT_SDK_DIR "")
-set(VOID_AOT_FRAMEWORK_DIR "")
+set(VOID_AOT_NATIVE_DIR "")
 set(VOID_AOT_LINK_INPUTS "")
 set(VOID_AOT_SYSTEM_LIBRARIES "")
 
 if(WIN32)
+    # Keep this list aligned with Microsoft.NETCore.Native.Windows.targets.
+    # NativeLib=Static selects dllmain.obj and bootstrapperdll.obj.
+    # OptimizationPreference=Speed selects Runtime.VxsortEnabled.lib.
     set(VOID_AOT_REQUIRED_FILES
+        dllmain.obj
         bootstrapperdll.obj
         Runtime.WorkstationGC.lib
         eventpipe-disabled.lib
+        Runtime.VxsortEnabled.lib
+        standalonegc-disabled.lib
+        aotminipal.lib
+        zlibstatic.lib
+        brotlicommon.lib
+        brotlienc.lib
+        brotlidec.lib
+        zstd_static.lib
         System.Globalization.Native.Aot.lib
         System.IO.Compression.Native.Aot.lib
-        Runtime.VxsortEnabled.lib
     )
-
-    foreach(package_dir IN LISTS VOID_AOT_PACKAGE_CANDIDATES)
-        set(candidate_sdk_dir "${package_dir}/sdk")
-        set(candidate_valid TRUE)
-
-        foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_FILES)
-            if(NOT EXISTS "${candidate_sdk_dir}/${runtime_file}")
-                set(candidate_valid FALSE)
-                break()
-            endif()
-        endforeach()
-
-        if(candidate_valid)
-            set(VOID_AOT_SDK_DIR "${candidate_sdk_dir}")
-            break()
-        endif()
-    endforeach()
-
-    if(VOID_AOT_SDK_DIR STREQUAL "")
-        set(VOID_AOT_PACKAGE_DIAGNOSTIC "")
-        foreach(package_dir IN LISTS VOID_AOT_PACKAGE_CANDIDATES)
-            file(GLOB candidate_files LIST_DIRECTORIES false "${package_dir}/sdk/*")
-            string(JOIN "\n  " candidate_file_list ${candidate_files})
-            string(APPEND VOID_AOT_PACKAGE_DIAGNOSTIC
-                "\nPackage: ${package_dir}\n  ${candidate_file_list}")
-        endforeach()
-        message(FATAL_ERROR
-            "Windows NativeAOT linker inputs were not found. "
-            "NuGet root: '${VOID_NUGET_GLOBAL_PACKAGES}'. "
-            "Expected package: '${VOID_AOT_PACKAGE_NAME}'."
-            "${VOID_AOT_PACKAGE_DIAGNOSTIC}"
-        )
-    endif()
-
-    set(VOID_AOT_RUNTIME_FILES
-        bootstrapperdll.obj
-        Runtime.WorkstationGC.lib
-        eventpipe-disabled.lib
-        System.Globalization.Native.Aot.lib
-        System.IO.Compression.Native.Aot.lib
-        Runtime.VxsortEnabled.lib
-    )
-
-    foreach(runtime_file IN LISTS VOID_AOT_RUNTIME_FILES)
-        list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_SDK_DIR}/${runtime_file}")
-    endforeach()
 else()
-    # .NET 10 stores the Unix runtime objects in sdk/ and framework shims
-    # in framework/, both under the RID-specific ILCompiler package.
-    set(VOID_AOT_REQUIRED_SDK_FILES
-        libbootstrapperdll.o
-        libRuntime.WorkstationGC.a
-        libeventpipe-disabled.a
-        libstdc++compat.a
-    )
-    set(VOID_AOT_REQUIRED_FRAMEWORK_FILES
+    # Keep this list aligned with Microsoft.NETCore.Native.Unix.targets.
+    # NativeLib=Static selects libbootstrapperdll.o; Speed enables VxSort.
+    set(VOID_AOT_REQUIRED_FILES
         libSystem.Native.a
         libSystem.Globalization.Native.a
         libSystem.IO.Compression.Native.a
         libSystem.Net.Security.Native.a
         libSystem.Security.Cryptography.Native.OpenSsl.a
+        libbootstrapperdll.o
+        libRuntime.WorkstationGC.a
+        libeventpipe-disabled.a
+        libRuntime.VxsortEnabled.a
+        libstandalonegc-disabled.a
+        libaotminipal.a
+        libstdc++compat.a
+        libz.a
+        libbrotlienc.a
+        libbrotlidec.a
+        libbrotlicommon.a
+        libzstd.a
     )
+    list(APPEND VOID_AOT_SYSTEM_LIBRARIES dl rt m)
+endif()
 
-    foreach(package_dir IN LISTS VOID_AOT_PACKAGE_CANDIDATES)
-        set(candidate_sdk_dir "${package_dir}/sdk")
-        set(candidate_framework_dir "${package_dir}/framework")
-        set(candidate_valid TRUE)
+foreach(candidate_dir IN LISTS VOID_AOT_NATIVE_CANDIDATES)
+    set(candidate_valid TRUE)
 
-        foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_SDK_FILES)
-            if(NOT EXISTS "${candidate_sdk_dir}/${runtime_file}")
-                set(candidate_valid FALSE)
-                break()
-            endif()
-        endforeach()
-
-        if(candidate_valid)
-            foreach(framework_file IN LISTS VOID_AOT_REQUIRED_FRAMEWORK_FILES)
-                if(NOT EXISTS "${candidate_framework_dir}/${framework_file}")
-                    set(candidate_valid FALSE)
-                    break()
-                endif()
-            endforeach()
-        endif()
-
-        if(candidate_valid)
-            set(VOID_AOT_SDK_DIR "${candidate_sdk_dir}")
-            set(VOID_AOT_FRAMEWORK_DIR "${candidate_framework_dir}")
+    foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_FILES)
+        if(NOT EXISTS "${candidate_dir}/${runtime_file}")
+            set(candidate_valid FALSE)
             break()
         endif()
     endforeach()
 
-    if(VOID_AOT_SDK_DIR STREQUAL "")
-        message(FATAL_ERROR
-            "Linux NativeAOT linker inputs were not found. Expected sdk/ and framework/ "
-            "inside '${VOID_NUGET_GLOBAL_PACKAGES}/${VOID_AOT_PACKAGE_NAME}/<version>'."
-        )
+    if(candidate_valid)
+        set(VOID_AOT_NATIVE_DIR "${candidate_dir}")
+        break()
+    endif()
+endforeach()
+
+if(VOID_AOT_NATIVE_DIR STREQUAL "")
+    set(VOID_AOT_PACKAGE_DIAGNOSTIC "")
+    foreach(package_version_dir IN LISTS VOID_AOT_NATIVE_CANDIDATES)
+        file(GLOB candidate_files LIST_DIRECTORIES false "${package_version_dir}/*")
+        string(JOIN "\\n  " candidate_file_list ${candidate_files})
+        string(APPEND VOID_AOT_PACKAGE_DIAGNOSTIC
+            "\\nRuntime pack: ${package_version_dir}\\n  ${candidate_file_list}")
+    endforeach()
+
+    if(WIN32)
+        set(VOID_AOT_PLATFORM_LABEL "Windows")
+    else()
+        set(VOID_AOT_PLATFORM_LABEL "Linux")
     endif()
 
-    foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_SDK_FILES)
-        list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_SDK_DIR}/${runtime_file}")
-    endforeach()
-
-    foreach(framework_file IN LISTS VOID_AOT_REQUIRED_FRAMEWORK_FILES)
-        list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/${framework_file}")
-    endforeach()
-
-    # Match the .NET 10 Unix NativeAOT target's system-library list.
-    list(APPEND VOID_AOT_SYSTEM_LIBRARIES dl z rt m)
+    message(FATAL_ERROR
+        "${VOID_AOT_PLATFORM_LABEL} NativeAOT runtime-pack files were not found. "
+        "NuGet root: '${VOID_NUGET_GLOBAL_PACKAGES}'. "
+        "Expected package: '${VOID_AOT_PACKAGE_NAME}' with its native files under "
+        "runtimes/${VOID_PERFORMANCE_RID}/native. "
+        "Check that dotnet restore completed with PublishAot=true and RID "
+        "${VOID_PERFORMANCE_RID}. "
+        "${VOID_AOT_PACKAGE_DIAGNOSTIC}"
+    )
 endif()
 
-message(STATUS "Using NativeAOT SDK: ${VOID_AOT_SDK_DIR}")
-if(NOT VOID_AOT_FRAMEWORK_DIR STREQUAL "")
-    message(STATUS "Using NativeAOT framework libraries: ${VOID_AOT_FRAMEWORK_DIR}")
-endif()
+foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_FILES)
+    list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_NATIVE_DIR}/${runtime_file}")
+endforeach()
 
+message(STATUS "Using NativeAOT runtime pack: ${VOID_AOT_NATIVE_DIR}")
 set(VOID_PERFORMANCE_LIBRARY "${VOID_PERFORMANCE_PUBLISH_DIR}/${VOID_PERFORMANCE_LIBRARY_NAME}")
 file(GLOB VOID_PERFORMANCE_CS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/*.cs"
@@ -513,7 +483,7 @@ if(MSVC)
     # Match NativeAOT's release CRT and retain its static initialization entry.
     target_link_libraries(void-player PRIVATE ${VOID_AOT_LINK_INPUTS}
         advapi32 bcrypt crypt32 iphlpapi kernel32 mswsock ncrypt
-        normaliz ntdll ole32 oleaut32 secur32 user32 version ws2_32
+        normaliz ntdll ole32 oleaut32 secur32 synchronization user32 version ws2_32
     )
     target_link_options(void-player PRIVATE
         "/INCLUDE:NativeAOT_StaticInitialization"
