@@ -37,17 +37,17 @@ end
 
 function M.button(ui, x, y, width, height, label, active, palette, mx, my, clicked)
     local hover = M.hit(mx, my, x, y, width, height)
-    local background = active and palette.dark or {27, 37, 52}
+    local background = active and palette.dark or palette.panel
 
     if hover then
-        background = active and palette.accent or {43, 56, 76}
+        background = active and palette.accent or palette.soft
     end
 
     M.rect(ui, x, y, width, height, background)
 
     local text_width = #label * 16
     M.text(ui, x + math.max(8, (width - text_width) / 2),
-        y + (height - 16) / 2, label, 2, {235, 240, 248})
+        y + (height - 16) / 2, label, 2, palette.foreground)
 
     return clicked and hover
 end
