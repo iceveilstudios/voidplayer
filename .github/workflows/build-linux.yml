@@ -44,7 +44,9 @@ jobs:
         run: cmake --build build/native-engine --config Release --parallel 2
 
       - name: Smoke test Lua runtime
-        run: ./build/native-engine/bin/Release/void-player --version
+        run: |
+          ./build/native-engine/bin/Release/void-player --version
+          ./build/native-engine/bin/Release/void-player
 
       - name: Verify native library
         run: |
