@@ -30,8 +30,8 @@ function M.remove(state, index)
     elseif index < state.current then
         state.current = state.current - 1
         state.player:queue_set_current(state.current - 1)
-    else
-        state.player:queue_set_current(math.max(0, state.current - 1))
+    elseif state.current > 0 then
+        state.player:queue_set_current(state.current - 1)
     end
     return true
 end
