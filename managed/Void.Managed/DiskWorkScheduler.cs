@@ -8,6 +8,7 @@ public sealed class DiskWorkScheduler
 {
     private long _completedOperations;
     private int _activeOperations;
+    private readonly SemaphoreSlim _slots;
 
     public int MaxConcurrency { get; }
 
@@ -26,6 +27,7 @@ public sealed class DiskWorkScheduler
         }
 
         MaxConcurrency = maxConcurrency;
+        _slots = new SemaphoreSlim(maxConcurrency, maxConcurrency);
     }
 
     public Task RunAsync<T>(
@@ -44,6 +46,7 @@ public sealed class DiskWorkScheduler
 
         return Parallel.ForEachAsync(items, options, async (item, token) =>
         {
+            await _slots.WaitAsync(token).ConfigureAwait(false);
             Interlocked.Increment(ref _activeOperations);
 
             try
@@ -54,6 +57,7 @@ public sealed class DiskWorkScheduler
             finally
             {
                 Interlocked.Decrement(ref _activeOperations);
+                _slots.Release();
             }
         });
     }
