@@ -58,7 +58,7 @@ Files outside that decoder set, including M4A, AAC, Opus and WMA, use the Qt Mul
 
 A native Lua runtime is being introduced alongside the existing desktop application. It embeds Lua 5.4.9 as a static library and links a static copy of the C/C++ audio engine into the `void-player` executable. Lua scripts access playback through the built-in `void` module.
 
-The deprecated Python + PySide6 frontend remains available as a legacy build while its features are migrated. The C# **VOID Performance** subsystem is compiled with .NET 8 NativeAOT as an experimental static library and linked into the native `void-player` executable through a C ABI. Its Lua `performance` module exposes process metrics and cache-memory reservations. Native C/C++ callers can submit bounded CPU and disk callbacks through the C ABI; the smoke test exercises those callbacks. Keep this work away from the real-time audio callback.
+The deprecated Python + PySide6 frontend remains available as a legacy build while its features are migrated. The C# **VOID Performance** subsystem is compiled with .NET 10 NativeAOT as an experimental static library and linked into the native `void-player` executable through a C ABI. Its Lua `performance` module exposes process metrics and cache-memory reservations. Native C/C++ callers can submit bounded CPU and disk callbacks through the C ABI; the smoke test exercises those callbacks. Keep this work away from the real-time audio callback.
 
 NativeAOT officially documents shared libraries as the supported library model; static-library integration is experimental and requires explicit runtime/framework link inputs plus a platform initialization symbol. The CMake project resolves those inputs separately for Windows and Linux. A successful build and runtime smoke test on both platforms are still required before calling this integration validated. The goal is to keep the managed code inside the final native executable without a separately installed .NET runtime.
 
@@ -82,7 +82,7 @@ For building the native runtime:
 - CMake 3.20+
 - A 64-bit C and C++ compiler (Visual Studio Build Tools on Windows; GCC/G++ or Clang on Linux)
 - Git, so CMake can fetch the pinned miniaudio source
-- .NET 8 SDK and the NativeAOT toolchain
+- .NET 10 SDK and the NativeAOT toolchain
 - Clang and zlib development headers on Linux
 
 ## Build the native engine on Windows

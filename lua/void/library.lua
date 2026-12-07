@@ -78,6 +78,11 @@ end
 
 function M.previous(state)
     if #state.tracks == 0 then return end
+    if state.current > 0 and state.player:position_ms() > 3000 then
+        state.player:set_position_ms(0)
+        state.position = 0
+        return
+    end
     local index = state.player:queue_previous()
     if index >= 0 then M.load(state, index + 1, true) end
 end

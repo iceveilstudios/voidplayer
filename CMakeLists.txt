@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-# NativeAOT's .NET 8 helper libraries use the release UCRT.
+# NativeAOT's .NET 10 helper libraries use the release UCRT.
 # Keep all MSVC targets, including SDL3, on the matching dynamic CRT (/MD).
 # CMP0091 must be enabled before project() initializes the C/C++ toolchains.
 cmake_policy(SET CMP0091 NEW)
@@ -203,12 +203,28 @@ set(VOID_PERFORMANCE_PUBLISH_DIR "${CMAKE_BINARY_DIR}/void-performance/${VOID_PE
 
 # Restore the exact RID-specific NativeAOT package during configuration.
 execute_process(
+    COMMAND "${DOTNET_EXECUTABLE}" --version
+    OUTPUT_VARIABLE VOID_DOTNET_VERSION
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE VOID_DOTNET_VERSION_RESULT
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+if(NOT VOID_DOTNET_VERSION_RESULT EQUAL 0 OR
+   NOT VOID_DOTNET_VERSION STREQUAL "10.0.404")
+    message(FATAL_ERROR
+        "VOID Player requires the pinned .NET SDK 10.0.404 from global.json. "
+        "Detected: '${VOID_DOTNET_VERSION}'."
+    )
+endif()
+
+execute_process(
     COMMAND "${DOTNET_EXECUTABLE}" restore
         "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
         --runtime "${VOID_PERFORMANCE_RID}"
         -p:PublishAot=true
         -p:OptimizationPreference=Speed
     RESULT_VARIABLE VOID_AOT_RESTORE_RESULT
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 if(NOT VOID_AOT_RESTORE_RESULT EQUAL 0)
     message(FATAL_ERROR "Could not restore the ${VOID_PERFORMANCE_RID} NativeAOT toolchain.")
@@ -334,7 +350,7 @@ if(WIN32)
         list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_SDK_DIR}/${runtime_file}")
     endforeach()
 else()
-    # .NET 8 stores the Unix runtime objects in sdk/ and framework shims
+    # .NET 10 stores the Unix runtime objects in sdk/ and framework shims
     # in framework/, both under the RID-specific ILCompiler package.
     set(VOID_AOT_REQUIRED_SDK_FILES
         libbootstrapperdll.o
@@ -393,7 +409,7 @@ else()
         list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/${framework_file}")
     endforeach()
 
-    # Match the .NET 8 Unix NativeAOT target's system-library list.
+    # Match the .NET 10 Unix NativeAOT target's system-library list.
     list(APPEND VOID_AOT_SYSTEM_LIBRARIES dl z rt m)
 endif()
 
@@ -455,6 +471,16 @@ target_link_libraries(void-player PRIVATE
 
 set_target_properties(void-player PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>"
+)
+
+# Keep the Lua frontend beside the executable so launchers do not depend on
+# the caller's current working directory.
+add_custom_command(TARGET void-player POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/lua"
+        "$<TARGET_FILE_DIR:void-player>/lua"
+    COMMENT "Staging the Lua frontend beside VOID Player"
+    VERBATIM
 )
 
 if(MSVC)

@@ -35,7 +35,7 @@ callbacks must never be invoked from the real-time audio callback.
 
 ## Native integration status
 
-The project is compiled by CMake as a .NET 8 NativeAOT static library and linked
+The project is compiled by CMake as a .NET 10 NativeAOT static library and linked
 to the native Lua executable through the C ABI in `native/void_performance.*`.
 The Lua `performance` module currently exposes process metrics and cache-memory
 reservations. Native C/C++ callers can submit CPU and disk callbacks.

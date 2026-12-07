@@ -9,13 +9,31 @@ extern "C" {
 }
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <string_view>
+#include <system_error>
+#include <vector>
+
+#ifdef __linux__
+#include <unistd.h>
+#endif
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #ifndef VOID_PLAYER_VERSION
 #define VOID_PLAYER_VERSION "0.1.0"
 #endif
 
 namespace {
+
 int performance_smoke_task(void* context)
 {
     if (!context) {
@@ -25,7 +43,88 @@ int performance_smoke_task(void* context)
     ++*static_cast<int*>(context);
     return 0;
 }
+
+std::filesystem::path executable_directory(const char* executable_argument)
+{
+#ifdef _WIN32
+    std::wstring buffer(32768, 0);
+    const DWORD length = GetModuleFileNameW(
+        nullptr,
+        buffer.data(),
+        static_cast<DWORD>(buffer.size())
+    );
+    if (length > 0 && length < buffer.size()) {
+        buffer.resize(length);
+        return std::filesystem::path(buffer).parent_path();
+    }
+#endif
+
+#ifdef __linux__
+    std::vector<char> buffer(4096);
+    const ssize_t length = readlink("/proc/self/exe", buffer.data(), buffer.size() - 1);
+    if (length > 0) {
+        return std::filesystem::path(
+            std::string(buffer.data(), static_cast<size_t>(length))
+        ).parent_path();
+    }
+#endif
+
+    std::error_code error;
+    auto executable = std::filesystem::u8path(
+        executable_argument && executable_argument[0]
+            ? executable_argument
+            : "void-player"
+    );
+    executable = std::filesystem::absolute(executable, error);
+    if (!error) return executable.parent_path();
+    return std::filesystem::current_path();
 }
+
+std::filesystem::path resolve_script_path(
+    const char* requested_path,
+    bool has_requested_path,
+    const char* executable_argument
+)
+{
+    std::error_code error;
+    if (has_requested_path && requested_path && requested_path[0]) {
+        auto path = std::filesystem::u8path(requested_path);
+        if (path.is_relative()) {
+            path = std::filesystem::absolute(path, error);
+        }
+        return path.lexically_normal();
+    }
+
+    const auto beside_executable = executable_directory(executable_argument) / "lua" / "main.lua";
+    if (std::filesystem::is_regular_file(beside_executable, error) && !error) {
+        return beside_executable;
+    }
+
+    error.clear();
+    return std::filesystem::absolute(
+        std::filesystem::path("lua") / "main.lua",
+        error
+    ).lexically_normal();
+}
+
+std::string path_to_utf8(const std::filesystem::path& path)
+{
+    return path.u8string();
+}
+
+bool read_script(const std::filesystem::path& path, std::string& content)
+{
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return false;
+
+    content.assign(
+        std::istreambuf_iterator<char>(file),
+        std::istreambuf_iterator<char>()
+    );
+    return !file.bad();
+}
+
+} // namespace
 
 int main(int argc, char** argv)
 {
@@ -38,9 +137,14 @@ int main(int argc, char** argv)
         std::string_view(argv[1]) == "--check-runtime";
     const bool check_script = argc > 1 &&
         std::string_view(argv[1]) == "--check-script";
-    const char* script_path = check_script
-        ? (argc > 2 ? argv[2] : "lua/main.lua")
-        : (argc > 1 && !check_runtime ? argv[1] : "lua/main.lua");
+    const bool requested_script = argc > 1 && !check_runtime && !check_script;
+
+    const std::filesystem::path script_path = resolve_script_path(
+        check_script ? (argc > 2 ? argv[2] : nullptr) : (requested_script ? argv[1] : nullptr),
+        check_script ? argc > 2 : requested_script,
+        argc > 0 ? argv[0] : nullptr
+    );
+    const std::string script_path_utf8 = path_to_utf8(script_path);
 
     if (vp_initialize(0, 2, 64LL * 1024 * 1024) != 0) {
         std::fprintf(stderr, "VOID Player: could not initialize VOID Performance.\n");
@@ -88,6 +192,23 @@ int main(int argc, char** argv)
             "assert(type(audio.create_player) == 'function')\n"
             "assert(audio.version() == '0.1.0')\n"
             "assert(type(ui.open) == 'function')\n"
+            "assert(type(ui.ensure_dir) == 'function')\n"
+            "assert(type(ui.read_file) == 'function')\n"
+            "assert(type(ui.write_file) == 'function')\n"
+            "assert(type(ui.confirm) == 'function')\n"
+            "assert(type(ui.scroll) == 'function')\n"
+            "assert(type(ui.file_exists) == 'function')\n"
+            "assert(type(ui.rename_file) == 'function')\n"
+            "local temp_path = os.tmpname() .. '.void-player-smoke'\n"
+            "local renamed_path = temp_path .. '.renamed'\n"
+            "os.remove(temp_path)\n"
+            "os.remove(renamed_path)\n"
+            "assert(ui.write_file(temp_path, 'void-player-native-io'))\n"
+            "assert(ui.read_file(temp_path) == 'void-player-native-io')\n"
+            "assert(ui.rename_file(temp_path, renamed_path))\n"
+            "assert(ui.file_exists(renamed_path))\n"
+            "assert(ui.remove_file(renamed_path))\n"
+            "assert(not ui.file_exists(renamed_path))\n"
             "assert(ui.version() == 'SDL3')\n"
             "assert(performance.version() == '1.0.0-native')\n"
             "local metrics = assert(performance.snapshot())\n"
@@ -97,24 +218,65 @@ int main(int argc, char** argv)
             "print('Lua runtime modules OK')"
         );
     } else {
-        status = luaL_loadfile(state, script_path);
-        if (status == LUA_OK && check_script) {
-            lua_pop(state, 1);
-            status = luaL_dostring(
-                state,
-                "package.path = 'lua/?.lua;lua/?/init.lua;' .. package.path\n"
-                "local modules = {\n"
-                "  'void.app', 'void.artwork', 'void.dialogs', 'void.history',\n"
-                "  'void.json', 'void.library', 'void.metadata', 'void.playlist',\n"
-                "  'void.screen', 'void.settings', 'void.theme', 'void.util'\n"
-                "}\n"
-                "for _, name in ipairs(modules) do require(name) end\n"
+        std::string source;
+        if (!read_script(script_path, source)) {
+            std::fprintf(
+                stderr,
+                "VOID Player: could not read Lua script: %s\n",
+                script_path_utf8.c_str()
             );
-            if (status == LUA_OK) {
-                std::printf("Lua script and modules OK: %s\n", script_path);
+            status = LUA_ERRFILE;
+        } else {
+            const std::string chunk_name = "@" + script_path_utf8;
+            status = luaL_loadbuffer(
+                state,
+                source.data(),
+                source.size(),
+                chunk_name.c_str()
+            );
+
+            if (status == LUA_OK && check_script) {
+                lua_pop(state, 1);
+                const std::string script_directory =
+                    path_to_utf8(script_path.parent_path());
+                lua_pushlstring(
+                    state,
+                    script_directory.data(),
+                    script_directory.size()
+                );
+                lua_setglobal(state, "VOID_SCRIPT_DIR");
+
+                status = luaL_dostring(
+                    state,
+                    "local root = assert(VOID_SCRIPT_DIR)\n"
+                    "package.path = root .. '/?.lua;' .. root .. '/?/init.lua;' .. package.path\n"
+                    "local ui = require('ui')\n"
+                    "table.insert(package.searchers, 2, function(module_name)\n"
+                    "  local relative = module_name:gsub('%.', '/')\n"
+                    "  for template in package.path:gmatch('[^;]+') do\n"
+                    "    local path = template:gsub('%?', relative)\n"
+                    "    local content = ui.read_file(path)\n"
+                    "    if content then\n"
+                    "      local loader, load_error = load(content, '@' .. path, 't')\n"
+                    "      if loader then return loader end\n"
+                    "      return '\\n\\t' .. tostring(load_error)\n"
+                    "    end\n"
+                    "  end\n"
+                    "  return '\\n\\tno Lua module found in UTF-8 paths: ' .. module_name\n"
+                    "end)\n"
+                    "local modules = {\n"
+                    "  'void.app', 'void.artwork', 'void.dialogs', 'void.history',\n"
+                    "  'void.json', 'void.library', 'void.metadata', 'void.playlist',\n"
+                    "  'void.screen', 'void.settings', 'void.theme', 'void.util'\n"
+                    "}\n"
+                    "for _, name in ipairs(modules) do require(name) end\n"
+                );
+                if (status == LUA_OK) {
+                    std::printf("Lua script and modules OK: %s\n", script_path_utf8.c_str());
+                }
+            } else if (status == LUA_OK) {
+                status = lua_pcall(state, 0, LUA_MULTRET, 0);
             }
-        } else if (status == LUA_OK) {
-            status = lua_pcall(state, 0, LUA_MULTRET, 0);
         }
     }
 

@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths
@@ -10,15 +12,34 @@ SESSION_FILENAME = "session.json"
 
 
 def _data_directory() -> Path:
-    data_location = QStandardPaths.writableLocation(
+    if os.name == "nt":
+        base = Path(os.environ.get("APPDATA") or Path.home())
+    else:
+        base = Path(
+            os.environ.get("XDG_DATA_HOME")
+            or (Path.home() / ".local" / "share")
+        )
+
+    data_dir = base / "Iceveil Studios" / "VOID Player"
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    # Import previous sessions created by the Qt frontend before both
+    # implementations shared this location.
+    legacy_location = QStandardPaths.writableLocation(
         QStandardPaths.StandardLocation.AppDataLocation
     )
-    data_dir = (
-        Path(data_location)
-        if data_location
-        else Path.home() / ".void-player"
-    )
-    data_dir.mkdir(parents=True, exist_ok=True)
+    if legacy_location:
+        legacy_dir = Path(legacy_location)
+        if legacy_dir != data_dir:
+            for filename in (HISTORY_FILENAME, SESSION_FILENAME):
+                source = legacy_dir / filename
+                destination = data_dir / filename
+                if source.is_file() and not destination.exists():
+                    try:
+                        shutil.copy2(source, destination)
+                    except OSError:
+                        pass
+
     return data_dir
 
 
