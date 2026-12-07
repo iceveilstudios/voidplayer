@@ -21,6 +21,7 @@ function M.run()
     local state = library.new(player)
     state.volume = 0.70
     local saved = history.load_session()
+    settings.apply(state, settings.load())
     if saved then settings.apply(state, saved) end
     local theme = theme_module.new(state.theme_name or "dark-blue")
 
@@ -49,6 +50,7 @@ function M.run()
 
     state.theme_name = theme.name
     history.save_session(state)
+    settings.save(state)
     player:stop()
     ui.close()
 end
