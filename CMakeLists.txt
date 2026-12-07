@@ -244,6 +244,7 @@ if(WIN32)
         eventpipe-disabled.lib
         System.Globalization.Native.Aot.lib
         System.IO.Compression.Native.Aot.lib
+        Runtime.VxsortEnabled.lib
     )
 
     foreach(package_dir IN LISTS VOID_AOT_PACKAGE_CANDIDATES)
@@ -257,9 +258,7 @@ if(WIN32)
             endif()
         endforeach()
 
-        if(candidate_valid AND
-            (EXISTS "${candidate_sdk_dir}/Runtime.VxsortEnabled.lib" OR
-             EXISTS "${candidate_sdk_dir}/Runtime.VxsortDisabled.lib"))
+        if(candidate_valid)
             set(VOID_AOT_SDK_DIR "${candidate_sdk_dir}")
             break()
         endif()
@@ -278,12 +277,8 @@ if(WIN32)
         eventpipe-disabled.lib
         System.Globalization.Native.Aot.lib
         System.IO.Compression.Native.Aot.lib
+        Runtime.VxsortEnabled.lib
     )
-    if(EXISTS "${VOID_AOT_SDK_DIR}/Runtime.VxsortEnabled.lib")
-        list(APPEND VOID_AOT_RUNTIME_FILES Runtime.VxsortEnabled.lib)
-    else()
-        list(APPEND VOID_AOT_RUNTIME_FILES Runtime.VxsortDisabled.lib)
-    endif()
 
     foreach(runtime_file IN LISTS VOID_AOT_RUNTIME_FILES)
         list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_SDK_DIR}/${runtime_file}")
