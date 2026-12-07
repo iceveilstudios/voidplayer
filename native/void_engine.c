@@ -5,6 +5,7 @@
 #include <string.h>
 #include <time.h>
 #include <limits.h>
+#include <stdint.h>
 
 #define STB_VORBIS_HEADER_ONLY
 #include "extras/stb_vorbis.c"
@@ -21,6 +22,8 @@ struct ve_context {
     ma_bool32 engine_ready;
     ma_bool32 sound_ready;
     ma_bool32 paused;
+    ma_uint32 sample_rate;
+    uint64_t duration_ms;
     float volume;
     char last_error[256];
 
@@ -32,6 +35,34 @@ struct ve_context {
     ma_bool32 repeat_enabled;
     uint32_t random_state;
 };
+
+static void ve_release_sound(ve_context* context)
+{
+    if (!context) {
+        return;
+    }
+
+    if (context->sound_ready) {
+        ma_sound_uninit(&context->sound);
+        context->sound_ready = MA_FALSE;
+    }
+
+    context->paused = MA_FALSE;
+    context->sample_rate = 0;
+    context->duration_ms = 0;
+}
+
+static uint64_t ve_seconds_to_ms(float seconds)
+{
+    if (!(seconds > 0.0f)) {
+        return 0;
+    }
+
+    const long double milliseconds = (long double)seconds * 1000.0L;
+    return milliseconds >= (long double)UINT64_MAX
+        ? UINT64_MAX
+        : (uint64_t)milliseconds;
+}
 
 static void ve_set_error(ve_context* context, const char* message, ma_result result)
 {
@@ -83,10 +114,7 @@ void ve_destroy(ve_context* context)
         return;
     }
 
-    if (context->sound_ready) {
-        ma_sound_uninit(&context->sound);
-        context->sound_ready = MA_FALSE;
-    }
+    ve_release_sound(context);
 
     if (context->engine_ready) {
         ma_engine_uninit(&context->engine);
@@ -103,12 +131,7 @@ int ve_load(ve_context* context, const char* utf8_path)
         return 0;
     }
 
-    if (context->sound_ready) {
-        ma_sound_uninit(&context->sound);
-        context->sound_ready = MA_FALSE;
-    }
-
-    context->paused = MA_FALSE;
+    ve_release_sound(context);
 
     ma_result result = ma_sound_init_from_file(
         &context->engine,
@@ -125,6 +148,26 @@ int ve_load(ve_context* context, const char* utf8_path)
     }
 
     context->sound_ready = MA_TRUE;
+
+    ma_format format;
+    ma_uint32 channels = 0;
+    ma_channel channel_map[MA_MAX_CHANNELS];
+    if (ma_sound_get_data_format(
+            &context->sound,
+            &format,
+            &channels,
+            &context->sample_rate,
+            channel_map,
+            MA_MAX_CHANNELS) != MA_SUCCESS) {
+        context->sample_rate = 0;
+    }
+
+    float duration_seconds = 0.0f;
+    if (ma_sound_get_length_in_seconds(&context->sound, &duration_seconds) == MA_SUCCESS &&
+        duration_seconds > 0.0f) {
+        context->duration_ms = ve_seconds_to_ms(duration_seconds);
+    }
+
     ma_sound_set_volume(&context->sound, context->volume);
     ve_set_error(context, NULL, MA_SUCCESS);
     return 1;
@@ -179,31 +222,19 @@ void ve_set_position_ms(ve_context* context, uint64_t position_ms)
         return;
     }
 
-    float duration = 0.0f;
-    if (ma_sound_get_length_in_seconds(&context->sound, &duration) == MA_SUCCESS) {
-        const uint64_t max_position = (uint64_t)(duration * 1000.0f);
-        if (position_ms > max_position) {
-            position_ms = max_position;
-        }
+    if (context->duration_ms > 0 && position_ms > context->duration_ms) {
+        position_ms = context->duration_ms;
     }
 
-    const double target_seconds = (double)position_ms / 1000.0;
-    ma_format format;
-    ma_uint32 channels = 0;
-    ma_uint32 sample_rate = 0;
-    ma_channel channel_map[MA_MAX_CHANNELS];
-    if (ma_sound_get_data_format(
-            &context->sound,
-            &format,
-            &channels,
-            &sample_rate,
-            channel_map,
-            MA_MAX_CHANNELS) != MA_SUCCESS ||
-        sample_rate == 0) {
+    if (context->sample_rate == 0) {
         return;
     }
 
-    const ma_uint64 target_frames = (ma_uint64)(target_seconds * (double)sample_rate);
+    const long double target_frames_value =
+        ((long double)position_ms * (long double)context->sample_rate) / 1000.0L;
+    const ma_uint64 target_frames = target_frames_value >= (long double)UINT64_MAX
+        ? UINT64_MAX
+        : (ma_uint64)target_frames_value;
 
     ma_sound_seek_to_pcm_frame(&context->sound, target_frames);
 }
@@ -220,7 +251,7 @@ uint64_t ve_get_position_ms(ve_context* context)
         return 0;
     }
 
-    return (uint64_t)(seconds * 1000.0f);
+    return ve_seconds_to_ms(seconds);
 }
 
 uint64_t ve_get_duration_ms(ve_context* context)
@@ -229,13 +260,7 @@ uint64_t ve_get_duration_ms(ve_context* context)
         return 0;
     }
 
-    float seconds = 0.0f;
-    if (ma_sound_get_length_in_seconds(&context->sound, &seconds) != MA_SUCCESS ||
-        seconds <= 0.0f) {
-        return 0;
-    }
-
-    return (uint64_t)(seconds * 1000.0f);
+    return context->duration_ms;
 }
 
 void ve_set_volume(ve_context* context, float volume)
@@ -320,12 +345,32 @@ int ve_queue_add(ve_context* context, const char* utf8_path)
     }
 
     if (context->queue_count == context->queue_capacity) {
-        size_t new_capacity = context->queue_capacity ? context->queue_capacity * 2 : 8;
-        if (new_capacity > (size_t)INT_MAX) {
-            new_capacity = (size_t)INT_MAX;
+        const size_t max_capacity =
+            (size_t)INT_MAX < SIZE_MAX / sizeof(*context->queue)
+                ? (size_t)INT_MAX
+                : SIZE_MAX / sizeof(*context->queue);
+
+        if (context->queue_capacity >= max_capacity) {
+            return 0;
         }
 
-        char** new_queue = (char**)realloc(context->queue, new_capacity * sizeof(char*));
+        size_t new_capacity = context->queue_capacity
+            ? (context->queue_capacity > max_capacity / 2
+                ? max_capacity
+                : context->queue_capacity * 2)
+            : 8;
+
+        if (new_capacity > max_capacity) {
+            new_capacity = max_capacity;
+        }
+        if (new_capacity <= context->queue_count) {
+            return 0;
+        }
+
+        char** new_queue = (char**)realloc(
+            context->queue,
+            new_capacity * sizeof(*context->queue)
+        );
         if (!new_queue) {
             return 0;
         }
@@ -335,6 +380,10 @@ int ve_queue_add(ve_context* context, const char* utf8_path)
     }
 
     const size_t length = strlen(utf8_path);
+    if (length == SIZE_MAX) {
+        return 0;
+    }
+
     char* copy = (char*)malloc(length + 1);
     if (!copy) {
         return 0;

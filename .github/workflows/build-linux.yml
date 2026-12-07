@@ -21,6 +21,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake git wget file libfuse2
 
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build managed VOID module
+        run: dotnet build managed/Void.Managed/Void.Managed.csproj --configuration Release
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
