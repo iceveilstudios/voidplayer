@@ -5,6 +5,7 @@
 #include <string.h>
 #include <time.h>
 #include <limits.h>
+#include <stdint.h>
 
 #define STB_VORBIS_HEADER_ONLY
 #include "extras/stb_vorbis.c"
@@ -335,12 +336,32 @@ int ve_queue_add(ve_context* context, const char* utf8_path)
     }
 
     if (context->queue_count == context->queue_capacity) {
-        size_t new_capacity = context->queue_capacity ? context->queue_capacity * 2 : 8;
-        if (new_capacity > (size_t)INT_MAX) {
-            new_capacity = (size_t)INT_MAX;
+        const size_t max_capacity =
+            (size_t)INT_MAX < SIZE_MAX / sizeof(*context->queue)
+                ? (size_t)INT_MAX
+                : SIZE_MAX / sizeof(*context->queue);
+
+        if (context->queue_capacity >= max_capacity) {
+            return 0;
         }
 
-        char** new_queue = (char**)realloc(context->queue, new_capacity * sizeof(char*));
+        size_t new_capacity = context->queue_capacity
+            ? (context->queue_capacity > max_capacity / 2
+                ? max_capacity
+                : context->queue_capacity * 2)
+            : 8;
+
+        if (new_capacity > max_capacity) {
+            new_capacity = max_capacity;
+        }
+        if (new_capacity <= context->queue_count) {
+            return 0;
+        }
+
+        char** new_queue = (char**)realloc(
+            context->queue,
+            new_capacity * sizeof(*context->queue)
+        );
         if (!new_queue) {
             return 0;
         }
@@ -350,6 +371,10 @@ int ve_queue_add(ve_context* context, const char* utf8_path)
     }
 
     const size_t length = strlen(utf8_path);
+    if (length == SIZE_MAX) {
+        return 0;
+    }
+
     char* copy = (char*)malloc(length + 1);
     if (!copy) {
         return 0;
