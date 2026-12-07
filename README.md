@@ -46,6 +46,19 @@ The native engine currently handles:
 
 Files outside that decoder set, including M4A, AAC, Opus and WMA, use the Qt Multimedia fallback for compatibility. Their availability depends on the operating-system backend and installed codecs.
 
+## Lua runtime (migration in progress)
+
+A native Lua runtime is being introduced alongside the existing desktop application. It embeds Lua 5.4.9 as a static library and links a static copy of the C/C++ audio engine into the `void-player` executable. Lua scripts access playback through the built-in `void` module.
+
+The current Python + PySide6 interface remains in place while its features are migrated. Python files are intentionally preserved for now; the Lua runtime is the new foundation, not yet the replacement desktop interface. The experimental C# CPU scheduler also remains available and is not part of the audio callback.
+
+Build the Lua runtime with the same CMake commands below. The executable is generated at:
+
+- Windows: `build/native-engine/bin/Release/void-player.exe`
+- Linux: `build/native-engine/bin/Release/void-player`
+
+Run it from the repository root to load `lua/main.lua`, or pass a Lua script path. Use `--version` to print the runtime version. The Windows and Linux workflows now compile the runtime and run a startup smoke test; the packaged desktop artifacts remain on the existing Python interface until the GUI migration is complete.
+
 ## Requirements
 
 For running the application:
@@ -169,7 +182,7 @@ Richer metadata display, visualizers, lyrics, global shortcuts and system-tray i
 
 ## Third-party components
 
-The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms.
+The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms. The new runtime embeds [Lua 5.4.9](https://www.lua.org/ftp/) from the official source archive, pinned by SHA-256 and distributed under the Lua license.
 
 ## License
 
