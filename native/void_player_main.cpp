@@ -5,6 +5,7 @@
 #include <lualib.h>
 
 #include <cstdio>
+#include <string_view>
 
 #ifndef VOID_PLAYER_VERSION
 #define VOID_PLAYER_VERSION "0.1.0"
