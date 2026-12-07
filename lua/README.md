@@ -7,8 +7,21 @@ The Lua desktop application is being built as the replacement frontend for the o
 - Lua 5.4.9 is embedded and linked statically.
 - The built-in `void` module exposes the C/C++ audio engine.
 - The built-in `ui` module exposes the SDL3 window, renderer, mouse input and native file picker.
-- `lua/main.lua` now contains the first interactive desktop player screen.
+- `lua/main.lua` is the bootstrap entry point; the desktop application is split into reusable Lua modules under `lua/void/`.
 - The old Python application remains intact until the Lua version reaches feature parity.
+
+## Lua application structure
+
+| File | Responsibility |
+| --- | --- |
+| `lua/main.lua` | Resolves the local Lua module path and starts the application. |
+| `lua/void/app.lua` | Initializes the native player and owns the main event loop. |
+| `lua/void/screen.lua` | Draws the library, player controls and playback progress. |
+| `lua/void/library.lua` | Manages the track list, loading and queue navigation. |
+| `lua/void/theme.lua` | Stores the selected theme and its colors. |
+| `lua/void/util.lua` | Shared drawing, hit-testing, filename and time helpers. |
+
+The modules are plain Lua files. They do not introduce another runtime or external Lua dependency.
 
 ## Build
 
@@ -36,15 +49,15 @@ Check the executable version and Lua syntax without opening a window:
 ./build/native-engine/bin/Release/void-player --check-script lua/main.lua
 ```
 
-## Lua modules
+## Built-in Lua modules
 
 ### `void`
 
-The audio module creates native player objects:
+The native audio module creates player objects:
 
 ```lua
-local void = require("void")
-local player, error_message = void.create_player()
+local audio = require("void")
+local player, error_message = audio.create_player()
 
 if not player then
     error(error_message)
@@ -59,7 +72,7 @@ Player objects expose playback state, seeking, volume, queue navigation, shuffle
 
 ### `ui`
 
-The UI module wraps SDL3 and is intended to be called from the Lua application loop:
+The native UI module wraps SDL3 and is called from the Lua application loop:
 
 - `ui.open(title, width, height)`
 - `ui.poll()`
