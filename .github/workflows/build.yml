@@ -33,6 +33,7 @@ jobs:
       - name: Smoke test Lua runtime
         run: |
           ./build/native-engine/bin/Release/void-player.exe --version
+          ./build/native-engine/bin/Release/void-player.exe --check-runtime
           ./build/native-engine/bin/Release/void-player.exe --check-script lua/main.lua
 
       - name: Stage native Lua runtime

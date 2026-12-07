@@ -54,6 +54,7 @@ jobs:
       - name: Smoke test Lua runtime
         run: |
           ./build/native-engine/bin/Release/void-player --version
+          ./build/native-engine/bin/Release/void-player --check-runtime
           ./build/native-engine/bin/Release/void-player --check-script lua/main.lua
 
       - name: Verify native Lua runtime dependencies
