@@ -83,7 +83,7 @@ For building the native runtime:
 - A 64-bit C and C++ compiler (Visual Studio Build Tools on Windows; GCC/G++ or Clang on Linux)
 - Git, so CMake can fetch the pinned miniaudio source
 - .NET 8 SDK and the NativeAOT toolchain
-- Clang, zlib and OpenSSL development headers/libraries on Linux
+- Clang and zlib development headers on Linux
 
 ## Build the native engine on Windows
 
