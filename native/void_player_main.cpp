@@ -37,7 +37,7 @@ int main(int argc, char** argv)
 
     int status = luaL_loadfile(state, script_path);
     if (status == LUA_OK && check_script) {
-        std::printf("Lua syntax OK: %s\\n", script_path);
+        std::printf("Lua syntax OK: %s\n", script_path);
         lua_pop(state, 1);
     } else if (status == LUA_OK) {
         status = lua_pcall(state, 0, LUA_MULTRET, 0);
