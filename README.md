@@ -58,7 +58,7 @@ Files outside that decoder set, including M4A, AAC, Opus and WMA, use the Qt Mul
 
 A native Lua runtime is being introduced alongside the existing desktop application. It embeds Lua 5.4.9 as a static library and links a static copy of the C/C++ audio engine into the `void-player` executable. Lua scripts access playback through the built-in `void` module.
 
-The deprecated Python + PySide6 frontend remains available as a legacy build while its features are migrated. Python files are intentionally preserved, but new application features belong in Lua. The C# **VOID Performance** subsystem provides bounded CPU work, controlled disk concurrency, cache-memory budgeting and process resource monitoring. It is deliberately kept outside the audio callback. The managed library is configured to build and run a cross-platform smoke test; native hosting or NativeAOT integration must be validated before it can be linked into the standalone Lua executable.
+The deprecated Python + PySide6 frontend remains available as a legacy build while its features are migrated. Python files are intentionally preserved, but new application features belong in Lua. The C# **VOID Performance** subsystem is being compiled with .NET NativeAOT as a static library and linked into the native `void-player` executable through a C ABI. Its Lua `performance` module exposes process metrics and cache-memory reservations. Native C/C++ code can submit bounded CPU and disk callbacks; the audio callback remains isolated. This static-link path is an integration attempt and still requires Windows and Linux build validation.
 
 Build the Lua runtime with the same CMake commands below. The executable is generated at:
 
@@ -80,6 +80,7 @@ For building the native engine:
 - CMake 3.20+
 - A C and C++ compiler (Visual Studio Build Tools on Windows; GCC/G++ or Clang on Linux)
 - Git, so CMake can fetch the pinned miniaudio source
+- .NET 8 SDK and the NativeAOT toolchain (Clang and zlib development headers on Linux)
 
 ## Build the native engine on Windows
 
@@ -167,6 +168,8 @@ void-player/
 │       ├── build-linux.yml
 │       └── build.yml
 ├── native/
+│   ├── void_performance.cpp
+│   ├── void_performance.h
 │   ├── void_engine.c
 │   ├── void_engine.h
 │   ├── void_lua.cpp
@@ -179,6 +182,7 @@ void-player/
 │   └── README.md
 ├── managed/
 │   └── Void.Managed/
+│       └── NativeExports.cs
 ├── packaging/
 │   └── linux/
 ├── void_player/

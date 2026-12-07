@@ -29,13 +29,14 @@ int main(int argc, char** argv)
         : (argc > 1 && !check_runtime ? argv[1] : "lua/main.lua");
 
     if (vp_initialize(0, 2, 64LL * 1024 * 1024) != 0) {
-        std::fprintf(stderr, "VOID Player: could not initialize VOID Performance.\\n");
+        std::fprintf(stderr, "VOID Player: could not initialize VOID Performance.\n");
         return 1;
     }
 
     lua_State* state = luaL_newstate();
     if (!state) {
         std::fprintf(stderr, "VOID Player: could not create Lua state.\n");
+        vp_shutdown();
         return 1;
     }
 

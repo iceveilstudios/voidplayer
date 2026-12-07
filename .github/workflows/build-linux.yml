@@ -72,6 +72,10 @@ jobs:
             echo "The Lua runtime has unresolved shared-library dependencies."
             exit 1
           fi
+          if grep -Eqi "lib(coreclr|hostfxr|hostpolicy)" lua-runtime-dependencies.txt; then
+            echo "The native executable unexpectedly depends on a separate .NET runtime."
+            exit 1
+          fi
 
       - name: Stage native Lua runtime
         run: |
