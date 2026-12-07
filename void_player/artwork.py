@@ -32,7 +32,7 @@ def _cover_bytes(audio) -> bytes | None:
     return None
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=24)
 def _load_track_artwork_cached(file_path: str, _modified_ns: int) -> tuple[QPixmap | None, QColor | None]:
     """Decode embedded cover art once per file version."""
     try:
@@ -45,6 +45,12 @@ def _load_track_artwork_cached(file_path: str, _modified_ns: int) -> tuple[QPixm
         if image.isNull():
             return None, None
 
+        image = image.scaled(
+            512,
+            512,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
         pixmap = QPixmap.fromImage(image)
         sample = image.scaled(
             1,

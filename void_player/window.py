@@ -53,7 +53,6 @@ class MainWindow(QMainWindow):
         self.shuffle_enabled = False
         self.repeat_mode = 0
         self.repeat_enabled = False
-        self._updating_playlist = False
         self._cover_glow = None
         self._settings = QSettings("Iceveil Studios", "VOID Player")
         self.theme_name = self._settings.value("theme", "dark-blue", type=str)
@@ -61,13 +60,12 @@ class MainWindow(QMainWindow):
         self._base_accent = QColor(self.accent_color)
 
         self._build_ui()
-        self._connect_signals()
-        self._apply_theme()
-        self._apply_style()
-        self._update_artwork_glow()
         theme_index = self.theme_selector.findData(self.theme_name)
         self.theme_selector.setCurrentIndex(max(0, theme_index))
+        self._connect_signals()
         self._apply_theme()
+        self._update_artwork_glow()
+        self._update_mode_buttons()
         self.audio.set_volume(70)
 
     def _build_ui(self):
@@ -357,7 +355,6 @@ class MainWindow(QMainWindow):
             self._save_current_session()
 
     def _refresh_playlist(self):
-        self._updating_playlist = True
         self.playlist_widget.clear()
         for index, path in enumerate(self.playlist):
             item = QListWidgetItem(Path(path).stem)
@@ -372,19 +369,11 @@ class MainWindow(QMainWindow):
                 item.setText("▶  " + Path(path).stem)
         if 0 <= self.current_index < len(self.playlist):
             self.playlist_widget.setCurrentRow(self.current_index)
-        self._updating_playlist = False
         self._filter_playlist(self.search_input.text())
         self.track_count.setText(
             f"{len(self.playlist)} MÚSICA" if len(self.playlist) == 1
             else f"{len(self.playlist)} MÚSICAS"
         )
-
-    def _selection_changed(self, row):
-        if self._updating_playlist or row < 0 or row >= len(self.playlist):
-            return
-        self.current_index = row
-        self.audio.set_queue_index(row)
-        self._save_current_session()
 
     def _play_selected_track(self, item):
         index = item.data(Qt.ItemDataRole.UserRole)
@@ -437,12 +426,6 @@ class MainWindow(QMainWindow):
     def _toggle_shuffle(self, checked):
         self.shuffle_enabled = checked
         self.audio.set_shuffle(checked)
-        self._update_mode_buttons()
-        self._save_current_session()
-
-    def _toggle_repeat(self, checked):
-        self.repeat_enabled = checked
-        self.audio.set_repeat(checked)
         self._update_mode_buttons()
         self._save_current_session()
 
@@ -586,7 +569,10 @@ class MainWindow(QMainWindow):
             self._remove_tracks(list(range(len(self.playlist))), confirmed=True)
 
     def _remove_tracks(self, rows, confirmed=False):
-        rows = [row for row in rows if isinstance(row, int) and 0 <= row < len(self.playlist)]
+        rows = sorted(
+            {row for row in rows if isinstance(row, int) and 0 <= row < len(self.playlist)},
+            reverse=True,
+        )
         if not rows:
             return
         if not confirmed:
@@ -651,7 +637,7 @@ class MainWindow(QMainWindow):
             self._set_accent(self._base_accent)
         else:
             current = self.playlist[self.current_index]
-            cover, color = load_track_artwork(current)
+            _, color = load_track_artwork(current)
             self._set_accent(color or self._base_accent)
 
     def _apply_style(self):

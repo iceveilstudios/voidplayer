@@ -110,12 +110,17 @@ def load_session() -> dict:
     current_index = tracks.index(current_path) if current_path in tracks else old_index
     current_index = max(0, min(current_index, len(tracks) - 1))
 
+    try:
+        repeat_mode = int(data.get("repeat_mode", 1 if data.get("repeat") else 0))
+    except (TypeError, ValueError):
+        repeat_mode = 0
+
     return {
         "tracks": tracks,
         "current_index": current_index,
         "shuffle": bool(data.get("shuffle", False)),
         "repeat": bool(data.get("repeat", False)),
-        "repeat_mode": max(0, min(int(data.get("repeat_mode", 1 if data.get("repeat") else 0)), 2)),
+        "repeat_mode": max(0, min(repeat_mode, 2)),
     }
 
 
