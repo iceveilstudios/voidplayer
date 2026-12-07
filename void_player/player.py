@@ -34,6 +34,7 @@ class AudioPlayer(QObject):
         self._queue_index = -1
         self._shuffle_enabled = False
         self._repeat_enabled = False
+        self._repeat_mode = 0
         self._native_queue_active = bool(self.native_engine)
 
         self.native_timer = QTimer(self)
@@ -147,7 +148,7 @@ class AudioPlayer(QObject):
                 )
 
             self.native_engine.queue_set_shuffle(self._shuffle_enabled)
-            self.native_engine.queue_set_repeat(self._repeat_enabled)
+            self.native_engine.queue_set_repeat(False)
 
     def set_queue_index(self, index: int) -> None:
         if not 0 <= index < len(self._queue):
@@ -163,45 +164,60 @@ class AudioPlayer(QObject):
         if self.native_engine and self._native_queue_active:
             self.native_engine.queue_set_shuffle(self._shuffle_enabled)
 
-    def set_repeat(self, enabled: bool) -> None:
-        self._repeat_enabled = bool(enabled)
+    def set_repeat_mode(self, mode: int) -> None:
+        self._repeat_mode = max(0, min(int(mode), 2))
+        self._repeat_enabled = self._repeat_mode != 0
+        # The native API currently exposes one boolean that conflates repeat-one
+        # and repeat-all. Keep it disabled and let this wrapper resolve the mode.
         if self.native_engine and self._native_queue_active:
-            self.native_engine.queue_set_repeat(self._repeat_enabled)
+            self.native_engine.queue_set_repeat(False)
+
+    def set_repeat(self, enabled: bool) -> None:
+        self.set_repeat_mode(1 if enabled else 0)
 
     def next_track(self, track_ended: bool = False) -> int:
         if not self._queue:
             return -1
 
-        if self.native_engine and self._native_queue_active:
-            index = self.native_engine.queue_next(track_ended)
-        elif track_ended and self._repeat_enabled and self._queue_index >= 0:
-            index = self._queue_index
+        current = self._queue_index
+        if current < 0:
+            index = 0
+        elif track_ended and self._repeat_mode == 1:
+            index = current
         elif self._shuffle_enabled and len(self._queue) > 1:
-            choices = [i for i in range(len(self._queue)) if i != self._queue_index]
+            choices = [i for i in range(len(self._queue)) if i != current]
             index = random.choice(choices)
-        elif self._queue_index < len(self._queue) - 1:
-            index = self._queue_index + 1
-        elif self._repeat_enabled:
+        elif current + 1 < len(self._queue):
+            index = current + 1
+        elif self._repeat_mode == 2:
             index = 0
         else:
             index = -1
 
         if index >= 0:
             self._queue_index = index
+            if self.native_engine and self._native_queue_active:
+                if not self.native_engine.queue_set_current(index):
+                    self._native_queue_active = False
         return index
 
     def previous_track(self) -> int:
         if not self._queue:
             return -1
 
+        index = (self._queue_index - 1) % len(self._queue)
+        self._queue_index = index
         if self.native_engine and self._native_queue_active:
-            index = self.native_engine.queue_previous()
-        else:
-            index = (self._queue_index - 1) % len(self._queue)
-
-        if index >= 0:
-            self._queue_index = index
+            if not self.native_engine.queue_set_current(index):
+                self._native_queue_active = False
         return index
+
+    def stop(self) -> None:
+        if self.native_engine:
+            self.native_engine.stop()
+        self.media_player.stop()
+        self._native_active = False
+        self._native_state = 0
 
     def shutdown(self) -> None:
         self.native_timer.stop()

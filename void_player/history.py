@@ -55,6 +55,7 @@ def _write_json(path: Path, payload: dict) -> None:
 
 def _available_paths(items) -> list[str]:
     available = []
+    seen = set()
     if not isinstance(items, list):
         return available
 
@@ -64,7 +65,8 @@ def _available_paths(items) -> list[str]:
         path = Path(item).expanduser()
         if path.is_file():
             resolved = str(path.resolve())
-            if resolved not in available:
+            if resolved not in seen:
+                seen.add(resolved)
                 available.append(resolved)
     return available
 
@@ -113,6 +115,7 @@ def load_session() -> dict:
         "current_index": current_index,
         "shuffle": bool(data.get("shuffle", False)),
         "repeat": bool(data.get("repeat", False)),
+        "repeat_mode": max(0, min(int(data.get("repeat_mode", 1 if data.get("repeat") else 0)), 2)),
     }
 
 
@@ -121,6 +124,7 @@ def save_session(
     current_index: int,
     shuffle: bool = False,
     repeat: bool = False,
+    repeat_mode: int | None = None,
 ) -> None:
     current_path = (
         tracks[current_index]
@@ -136,6 +140,7 @@ def save_session(
     else:
         current_index = max(0, min(int(current_index), len(valid_tracks) - 1))
 
+    mode = max(0, min(int(repeat_mode), 2)) if repeat_mode is not None else (1 if repeat else 0)
     _write_json(
         _session_file(),
         {
@@ -143,7 +148,8 @@ def save_session(
             "current_index": current_index,
             "current_path": valid_tracks[current_index],
             "shuffle": bool(shuffle),
-            "repeat": bool(repeat),
+            "repeat": mode != 0,
+            "repeat_mode": mode,
         },
     )
 

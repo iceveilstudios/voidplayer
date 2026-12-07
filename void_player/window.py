@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QSettings
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -11,13 +11,16 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
+    QLineEdit,
+    QComboBox,
+    QAbstractItemView,
     QPushButton,
     QSlider,
     QVBoxLayout,
     QWidget,
 )
 
-from .artwork import load_track_artwork
+from .artwork import load_track_artwork, load_track_metadata
 from .history import clear_session, load_recent_tracks, load_session, save_recent_tracks, save_session
 from .player import AudioPlayer
 
@@ -48,14 +51,23 @@ class MainWindow(QMainWindow):
         self.current_index = -1
         self.seeking = False
         self.shuffle_enabled = False
+        self.repeat_mode = 0
         self.repeat_enabled = False
         self._updating_playlist = False
-        self.accent_color = QColor("#d52b3f")
+        self._cover_glow = None
+        self._settings = QSettings("Iceveil Studios", "VOID Player")
+        self.theme_name = self._settings.value("theme", "dark-blue", type=str)
+        self.accent_color = QColor("#315fbd")
+        self._base_accent = QColor(self.accent_color)
 
         self._build_ui()
         self._connect_signals()
+        self._apply_theme()
         self._apply_style()
         self._update_artwork_glow()
+        theme_index = self.theme_selector.findData(self.theme_name)
+        self.theme_selector.setCurrentIndex(max(0, theme_index))
+        self._apply_theme()
         self.audio.set_volume(70)
 
     def _build_ui(self):
@@ -81,6 +93,16 @@ class MainWindow(QMainWindow):
         version.setObjectName("muted")
         header.addWidget(brand)
         header.addStretch()
+        self.theme_selector = QComboBox()
+        self.theme_selector.addItem("AZUL ESCURO", "dark-blue")
+        self.theme_selector.addItem("VERMELHO ESCURO", "dark-red")
+        self.theme_selector.addItem("AZUL CLARO", "light-blue")
+        self.theme_selector.addItem("VERMELHO CLARO", "light-red")
+        header.addWidget(self.theme_selector)
+        self.sidebar_toggle_button = QPushButton("☷")
+        self.sidebar_toggle_button.setToolTip("Mostrar / ocultar lista de reprodução")
+        self.sidebar_toggle_button.setObjectName("iconButton")
+        header.addWidget(self.sidebar_toggle_button)
         header.addWidget(version)
         root.addLayout(header)
 
@@ -92,7 +114,9 @@ class MainWindow(QMainWindow):
         content = QHBoxLayout()
         content.setSpacing(22)
 
-        sidebar = QVBoxLayout()
+        self.sidebar_panel = QWidget()
+        sidebar = QVBoxLayout(self.sidebar_panel)
+        sidebar.setContentsMargins(0, 0, 0, 0)
         sidebar.setSpacing(9)
         playlist_header = QHBoxLayout()
         playlist_title = QLabel("LISTA DE REPRODUÇÃO")
@@ -104,8 +128,14 @@ class MainWindow(QMainWindow):
         playlist_header.addWidget(self.track_count)
         sidebar.addLayout(playlist_header)
 
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("⌕  Buscar músicas...")
+        self.search_input.setClearButtonEnabled(True)
+        sidebar.addWidget(self.search_input)
+
         self.playlist_widget = QListWidget()
         self.playlist_widget.setObjectName("playlist")
+        self.playlist_widget.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.playlist_widget.setMinimumWidth(250)
         self.playlist_widget.setIconSize(QSize(48, 48))
         self.playlist_widget.setSpacing(5)
@@ -116,7 +146,14 @@ class MainWindow(QMainWindow):
         self.add_button.setObjectName("openButton")
         self.add_button.setMinimumHeight(40)
         sidebar.addWidget(self.add_button)
-        content.addLayout(sidebar, 1)
+
+        playlist_actions = QHBoxLayout()
+        self.remove_selected_button = QPushButton("−  EXCLUIR SELECIONADAS")
+        self.remove_all_button = QPushButton("×  LIMPAR LISTA")
+        playlist_actions.addWidget(self.remove_selected_button)
+        playlist_actions.addWidget(self.remove_all_button)
+        sidebar.addLayout(playlist_actions)
+        content.addWidget(self.sidebar_panel, 1)
 
         player_panel = QVBoxLayout()
         player_panel.setSpacing(11)
@@ -173,12 +210,11 @@ class MainWindow(QMainWindow):
 
         modes = QHBoxLayout()
         modes.setSpacing(8)
-        self.shuffle_button = QPushButton("ALEATÓRIO: DESLIGADO")
+        self.shuffle_button = QPushButton("⤨")
         self.shuffle_button.setCheckable(True)
         self.shuffle_button.setToolTip("Reproduzir em ordem aleatória")
-        self.repeat_button = QPushButton("REPETIR: DESLIGADO")
-        self.repeat_button.setCheckable(True)
-        self.repeat_button.setToolTip("Repetir a música atual")
+        self.repeat_button = QPushButton("↻")
+        self.repeat_button.setToolTip("Repetição: desligada")
         modes.addWidget(self.shuffle_button)
         modes.addWidget(self.repeat_button)
         player_panel.addLayout(modes)
@@ -210,9 +246,13 @@ class MainWindow(QMainWindow):
         self.previous_button.clicked.connect(self._previous_track)
         self.next_button.clicked.connect(self._next_track)
         self.shuffle_button.clicked.connect(self._toggle_shuffle)
-        self.repeat_button.clicked.connect(self._toggle_repeat)
+        self.repeat_button.clicked.connect(self._cycle_repeat)
         self.playlist_widget.itemClicked.connect(self._play_selected_track)
-        self.playlist_widget.currentRowChanged.connect(self._selection_changed)
+        self.search_input.textChanged.connect(self._filter_playlist)
+        self.remove_selected_button.clicked.connect(self._remove_selected_tracks)
+        self.remove_all_button.clicked.connect(self._remove_all_tracks)
+        self.sidebar_toggle_button.clicked.connect(self._toggle_sidebar)
+        self.theme_selector.currentIndexChanged.connect(self._theme_selected)
         self.progress.sliderPressed.connect(self._begin_seek)
         self.progress.sliderReleased.connect(self._finish_seek)
         self.volume_slider.valueChanged.connect(self.audio.set_volume)
@@ -227,7 +267,7 @@ class MainWindow(QMainWindow):
     def _sync_audio_queue(self):
         self.audio.set_queue(self.playlist, self.current_index)
         self.audio.set_shuffle(self.shuffle_enabled)
-        self.audio.set_repeat(self.repeat_enabled)
+        self.audio.set_repeat_mode(self.repeat_mode)
 
     def offer_recent_tracks(self):
         session = load_session()
@@ -253,10 +293,12 @@ class MainWindow(QMainWindow):
                 self.playlist = tracks
                 self.current_index = session["current_index"]
                 self.shuffle_enabled = session["shuffle"]
-                self.repeat_enabled = session["repeat"]
+                self.repeat_mode = session.get("repeat_mode", 1 if session["repeat"] else 0)
+                self.repeat_enabled = self.repeat_mode != 0
                 self._sync_audio_queue()
                 self._refresh_playlist()
                 self._update_mode_buttons()
+                self._apply_theme()
                 self._load_current_track()
             elif dialog.clickedButton() is new_button:
                 clear_session()
@@ -321,6 +363,7 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(Path(path).stem)
             item.setToolTip(path)
             item.setSizeHint(QSize(230, 62))
+            item.setData(Qt.ItemDataRole.UserRole, index)
             artwork, _ = load_track_artwork(path)
             if artwork is not None:
                 item.setIcon(QIcon(artwork.scaled(48, 48, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)))
@@ -330,6 +373,7 @@ class MainWindow(QMainWindow):
         if 0 <= self.current_index < len(self.playlist):
             self.playlist_widget.setCurrentRow(self.current_index)
         self._updating_playlist = False
+        self._filter_playlist(self.search_input.text())
         self.track_count.setText(
             f"{len(self.playlist)} MÚSICA" if len(self.playlist) == 1
             else f"{len(self.playlist)} MÚSICAS"
@@ -343,10 +387,9 @@ class MainWindow(QMainWindow):
         self._save_current_session()
 
     def _play_selected_track(self, item):
-        row = self.playlist_widget.row(item)
-        if 0 <= row < len(self.playlist):
-            self.current_index = row
-            self._refresh_playlist()
+        index = item.data(Qt.ItemDataRole.UserRole)
+        if isinstance(index, int) and 0 <= index < len(self.playlist):
+            self.current_index = index
             self._load_current_track()
 
     def _load_current_track(self):
@@ -403,11 +446,28 @@ class MainWindow(QMainWindow):
         self._update_mode_buttons()
         self._save_current_session()
 
+    def _cycle_repeat(self):
+        self.repeat_mode = (self.repeat_mode + 1) % 3
+        self.repeat_enabled = self.repeat_mode != 0
+        self.audio.set_repeat_mode(self.repeat_mode)
+        self._update_mode_buttons()
+        self._save_current_session()
+
     def _update_mode_buttons(self):
-        self.shuffle_button.setText("ALEATÓRIO: LIGADO" if self.shuffle_enabled else "ALEATÓRIO: DESLIGADO")
-        self.repeat_button.setText("REPETIR: LIGADO" if self.repeat_enabled else "REPETIR: DESLIGADO")
         self.shuffle_button.setChecked(self.shuffle_enabled)
-        self.repeat_button.setChecked(self.repeat_enabled)
+        self.shuffle_button.setToolTip(
+            "Aleatório ligado" if self.shuffle_enabled else "Aleatório desligado"
+        )
+        repeat_labels = {
+            0: "Repetição desligada",
+            1: "Repetir música atual",
+            2: "Repetir lista inteira",
+        }
+        self.repeat_button.setToolTip(repeat_labels[self.repeat_mode])
+        self.repeat_button.setText("↻¹" if self.repeat_mode == 1 else "↻" if self.repeat_mode == 2 else "↻̸")
+        self.repeat_button.setProperty("repeatMode", self.repeat_mode)
+        self.repeat_button.style().unpolish(self.repeat_button)
+        self.repeat_button.style().polish(self.repeat_button)
 
     def _save_current_session(self):
         if self.playlist and self.current_index >= 0:
@@ -416,6 +476,7 @@ class MainWindow(QMainWindow):
                 self.current_index,
                 self.shuffle_enabled,
                 self.repeat_enabled,
+                repeat_mode=self.repeat_mode,
             )
 
     def _begin_seek(self):
@@ -439,7 +500,12 @@ class MainWindow(QMainWindow):
         path = Path(file_path)
         self.track_title.setText(path.stem)
         self.track_title.setToolTip(path.stem)
-        self.track_subtitle.setText("ARQUIVO DE ÁUDIO LOCAL")
+        title, artist, album = load_track_metadata(str(path))
+        self.track_title.setText(title or path.stem)
+        self.track_title.setToolTip(title or path.stem)
+        self.track_subtitle.setText(
+            f"{artist or 'artista desconhecido'}  ·  {album or 'álbum desconhecido'}"
+        )
         pixmap, color = load_track_artwork(str(path))
         if pixmap is not None:
             self.cover.setPixmap(
@@ -453,7 +519,7 @@ class MainWindow(QMainWindow):
         else:
             self.cover.clear()
             self.cover.setText("NO ARTWORK")
-        self._set_accent(color or QColor("#d52b3f"))
+        self._set_accent(color or self._base_accent)
 
     def _set_accent(self, color: QColor):
         self.accent_color = QColor(color)
@@ -461,13 +527,14 @@ class MainWindow(QMainWindow):
         self._update_artwork_glow()
 
     def _update_artwork_glow(self):
-        glow = QGraphicsDropShadowEffect(self.cover)
-        glow.setBlurRadius(34)
-        glow.setOffset(0, 0)
+        if self._cover_glow is None:
+            self._cover_glow = QGraphicsDropShadowEffect(self.cover)
+            self.cover.setGraphicsEffect(self._cover_glow)
+        self._cover_glow.setBlurRadius(34)
+        self._cover_glow.setOffset(0, 0)
         glow_color = QColor(self.accent_color)
         glow_color.setAlpha(125)
-        glow.setColor(glow_color)
-        self.cover.setGraphicsEffect(glow)
+        self._cover_glow.setColor(glow_color)
 
     def _update_play_button(self, state):
         from PySide6.QtMultimedia import QMediaPlayer
@@ -484,117 +551,157 @@ class MainWindow(QMainWindow):
         self.audio.shutdown()
         super().closeEvent(event)
 
+    def _filter_playlist(self, query):
+        needle = query.strip().casefold()
+        for row in range(self.playlist_widget.count()):
+            item = self.playlist_widget.item(row)
+            item.setHidden(bool(needle) and needle not in item.text().casefold()
+                           and needle not in item.toolTip().casefold())
+
+    def _toggle_sidebar(self):
+        visible = not self.sidebar_panel.isVisible()
+        self.sidebar_panel.setVisible(visible)
+        self.sidebar_toggle_button.setToolTip(
+            "Ocultar lista de reprodução" if visible else "Mostrar lista de reprodução"
+        )
+
+    def _remove_selected_tracks(self):
+        rows = sorted(
+            {item.data(Qt.ItemDataRole.UserRole)
+             for item in self.playlist_widget.selectedItems()},
+            reverse=True,
+        )
+        self._remove_tracks(rows)
+
+    def _remove_all_tracks(self):
+        if not self.playlist:
+            return
+        answer = QMessageBox.question(
+            self, "VOID PLAYER",
+            "Remover todas as músicas da lista? Os arquivos originais não serão apagados.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._remove_tracks(list(range(len(self.playlist))), confirmed=True)
+
+    def _remove_tracks(self, rows, confirmed=False):
+        rows = [row for row in rows if isinstance(row, int) and 0 <= row < len(self.playlist)]
+        if not rows:
+            return
+        if not confirmed:
+            answer = QMessageBox.question(
+                self, "VOID PLAYER",
+                f"Remover {len(rows)} música(s) da lista? Os arquivos originais serão preservados.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
+        old_current = self.current_index
+        removed_current = old_current in rows
+        removed_before = sum(1 for row in rows if row < old_current)
+        for row in rows:
+            del self.playlist[row]
+
+        if not self.playlist:
+            self.audio.stop()
+            self.current_index = -1
+            self.track_title.setText("NENHUMA MÚSICA SELECIONADA")
+            self.track_subtitle.setText("ADICIONE MÚSICAS À SUA LISTA")
+            self.cover.clear()
+            self.cover.setText("SEM CAPA")
+            self._set_accent(self._base_accent)
+        elif removed_current:
+            self.current_index = min(min(rows), len(self.playlist) - 1)
+        else:
+            self.current_index = max(0, old_current - removed_before)
+
+        self._sync_audio_queue()
+        self._refresh_playlist()
+        if self.playlist and removed_current:
+            self._load_current_track()
+        else:
+            self._save_current_session()
+        if not self.playlist:
+            clear_session()
+
+    def _theme_selected(self, _index):
+        theme = self.theme_selector.currentData()
+        if theme:
+            self.theme_name = theme
+            self._settings.setValue("theme", theme)
+            self._apply_theme()
+
+    def _apply_theme(self):
+        themes = {
+            "dark-blue": ("#070b14", "#111a2b", "#315fbd"),
+            "dark-red": ("#120809", "#261014", "#c83245"),
+            "light-blue": ("#eaf1f8", "#d7e4f2", "#3478b9"),
+            "light-red": ("#f8eded", "#f0dada", "#c43b4b"),
+        }
+        background, panel, accent = themes.get(
+            self.theme_name, themes["dark-blue"]
+        )
+        self._theme_background = background
+        self._theme_panel = panel
+        self._base_accent = QColor(accent)
+        if not self.playlist or self.current_index < 0:
+            self._set_accent(self._base_accent)
+        else:
+            current = self.playlist[self.current_index]
+            cover, color = load_track_artwork(current)
+            self._set_accent(color or self._base_accent)
+
     def _apply_style(self):
         accent = self.accent_color.name()
         accent_hover = self.accent_color.lighter(118).name()
         red, green, blue, _ = self.accent_color.getRgb()
         ambient_glow = f"rgba({red}, {green}, {blue}, 58)"
+        light_theme = self.theme_name.startswith("light-")
+        background = getattr(self, "_theme_background", "#070b14")
+        panel = getattr(self, "_theme_panel", "#111a2b")
+        foreground = "#202631" if light_theme else "#eeeeee"
+        muted = "#647080" if light_theme else "#8993a3"
+        border = "#c4d0dc" if light_theme else "#283247"
         self.setStyleSheet(f"""
             QMainWindow, QWidget {{
-                background-color: #050505;
-                color: #eeeeee;
+                background-color: {background};
+                color: {foreground};
                 font-family: "Segoe UI", "DejaVu Sans", sans-serif;
                 font-size: 9pt;
             }}
             QLabel#brand {{
-                color: #f4f4f4;
-                font-size: 19pt;
-                font-weight: 800;
-                padding: 7px 13px;
-                border-radius: 9px;
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 {ambient_glow}, stop:1 rgba(5, 5, 5, 0));
+                color: {foreground}; font-size: 19pt; font-weight: 800;
+                padding: 7px 13px; border-radius: 9px;
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+                    stop:0 {ambient_glow}, stop:1 rgba(0,0,0,0));
             }}
-            QLabel#sectionTitle {{
-                color: #eeeeee;
-                font-size: 9pt;
-                font-weight: 800;
-                letter-spacing: 1px;
+            QLabel#sectionTitle {{ color: {foreground}; font-weight: 800; letter-spacing: 1px; }}
+            QLabel#trackTitle {{ color: {foreground}; font-size: 13pt; font-weight: 700; }}
+            QLabel#muted, QLabel#footer {{ color: {muted}; font-size: 8pt; letter-spacing: 1px; }}
+            QLabel#cover {{ background: {panel}; color: {muted}; border: 1px solid {border};
+                border-radius: 12px; font-size: 8pt; letter-spacing: 2px; font-weight: 700; }}
+            QWidget#separator {{ background: {border}; }}
+            QListWidget#playlist, QLineEdit {{
+                background: {panel}; border: 1px solid {border}; border-radius: 10px;
+                padding: 7px; outline: 0; color: {foreground};
             }}
-            QLabel#trackTitle {{
-                color: #f2f2f2;
-                font-size: 13pt;
-                font-weight: 700;
+            QListWidget#playlist::item {{ color: {foreground}; padding: 10px 8px; border-radius: 7px; margin: 2px 0; }}
+            QListWidget#playlist::item:selected {{ background: {ambient_glow}; border-left: 3px solid {accent}; }}
+            QPushButton, QComboBox {{
+                background: {panel}; color: {foreground}; border: 1px solid {border};
+                border-radius: 10px; padding: 8px 11px; font-weight: 700;
             }}
-            QLabel#muted, QLabel#footer {{
-                color: #858585;
-                font-size: 8pt;
-                letter-spacing: 1px;
-            }}
-            QLabel#cover {{
-                background-color: #101010;
-                color: #666666;
-                border: 1px solid #292929;
-                border-radius: 7px;
-                font-size: 8pt;
-                letter-spacing: 2px;
-                font-weight: 700;
-            }}
-            QWidget#separator {{ background-color: #292929; }}
-            QListWidget#playlist {{
-                background: #0b0b0b;
-                border: 1px solid #262626;
-                border-radius: 6px;
-                padding: 5px;
-                outline: 0;
-            }}
-            QListWidget#playlist::item {{
-                color: #bdbdbd;
-                padding: 11px 8px;
-                border-radius: 4px;
-                margin: 2px 0;
-            }}
-            QListWidget#playlist::item:selected {{
-                background: #211014;
-                color: #ffffff;
-                border-left: 2px solid {accent};
-            }}
-            QPushButton {{
-                background-color: #171717;
-                color: #e5e5e5;
-                border: 1px solid #333333;
-                border-radius: 5px;
-                padding: 8px 10px;
-                font-weight: 700;
-            }}
-            QPushButton:hover {{
-                background-color: #242424;
-                border-color: {accent};
-            }}
-            QPushButton:checked {{
-                background-color: #251116;
-                border-color: {accent};
-                color: #ffffff;
-            }}
-            QPushButton#openButton {{
-                background-color: #111111;
-                border: 1px solid {accent};
-                color: #ffffff;
-                letter-spacing: 1px;
-            }}
-            QPushButton#openButton:hover {{
-                background-color: #1d1d1d;
-                border-color: {accent_hover};
-            }}
-            QPushButton#playButton {{
-                background-color: {accent};
-                color: #ffffff;
-                border: 1px solid {accent};
-                font-size: 15pt;
-            }}
-            QPushButton#playButton:hover {{
-                background-color: {accent_hover};
-            }}
-            QSlider::groove:horizontal {{
-                background: #292929;
-                height: 5px;
-                border-radius: 2px;
-            }}
-            QSlider::handle:horizontal {{
-                background: #eeeeee;
-                width: 12px;
-                margin: -4px 0;
-                border-radius: 2px;
-            }}
+            QPushButton:hover, QComboBox:hover {{ border-color: {accent}; background: {ambient_glow}; }}
+            QPushButton:checked {{ background: {ambient_glow}; border-color: {accent}; }}
+            QPushButton#iconButton {{ min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px; padding: 0; border-radius: 17px; }}
+            QPushButton#openButton {{ background: {panel}; border: 1px solid {accent}; color: {foreground}; letter-spacing: 1px; }}
+            QPushButton#playButton {{ background: {accent}; color: white; border: 1px solid {accent}; font-size: 15pt; border-radius: 22px; }}
+            QPushButton#playButton:hover {{ background: {accent_hover}; }}
+            QSlider::groove:horizontal {{ background: {border}; height: 5px; border-radius: 2px; }}
+            QSlider::handle:horizontal {{ background: {foreground}; width: 12px; margin: -4px 0; border-radius: 6px; }}
             QSlider::sub-page:horizontal {{ background: {accent}; }}
         """)
+

@@ -1,3 +1,4 @@
+from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -31,8 +32,9 @@ def _cover_bytes(audio) -> bytes | None:
     return None
 
 
-def load_track_artwork(file_path: str) -> tuple[QPixmap | None, QColor | None]:
-    """Return embedded album art and its average visible color."""
+@lru_cache(maxsize=128)
+def _load_track_artwork_cached(file_path: str, _modified_ns: int) -> tuple[QPixmap | None, QColor | None]:
+    """Decode embedded cover art once per file version."""
     try:
         audio = File(Path(file_path).expanduser(), easy=False)
         data = _cover_bytes(audio)
@@ -61,3 +63,38 @@ def load_track_artwork(file_path: str) -> tuple[QPixmap | None, QColor | None]:
         return pixmap, color
     except Exception:
         return None, None
+
+
+def load_track_artwork(file_path: str) -> tuple[QPixmap | None, QColor | None]:
+    path = Path(file_path).expanduser()
+    try:
+        modified_ns = path.stat().st_mtime_ns
+    except OSError:
+        return None, None
+    return _load_track_artwork_cached(str(path.resolve()), modified_ns)
+
+
+@lru_cache(maxsize=256)
+def _load_track_metadata_cached(file_path: str, _modified_ns: int) -> tuple[str, str, str]:
+    try:
+        audio = File(Path(file_path), easy=True)
+        if audio is None:
+            return ("", "", "")
+        tags = audio.tags or {}
+        def first_tag(key: str) -> str:
+            value = tags.get(key, "")
+            if isinstance(value, (list, tuple)):
+                value = value[0] if value else ""
+            return str(value).strip() if value is not None else ""
+        return (first_tag("title"), first_tag("artist"), first_tag("album"))
+    except Exception:
+        return ("", "", "")
+
+
+def load_track_metadata(file_path: str) -> tuple[str, str, str]:
+    path = Path(file_path).expanduser()
+    try:
+        modified_ns = path.stat().st_mtime_ns
+    except OSError:
+        return ("", "", "")
+    return _load_track_metadata_cached(str(path.resolve()), modified_ns)
