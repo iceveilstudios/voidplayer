@@ -34,10 +34,10 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - name: Build managed VOID module
+      - name: Build managed VOID Performance
         run: dotnet build managed/Void.Managed/Void.Managed.csproj --configuration Release
 
-      - name: Set up Python
+      - name: Test VOID Performance\n        run: dotnet run --project managed/Void.Managed.SmokeTest/Void.Managed.SmokeTest.csproj --configuration Release\n\n      - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"

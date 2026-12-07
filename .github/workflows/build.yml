@@ -21,10 +21,10 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - name: Build managed VOID module
+      - name: Build managed VOID Performance
         run: dotnet build managed/Void.Managed/Void.Managed.csproj --configuration Release
 
-      - name: Configure native VOID Engine
+      - name: Test VOID Performance\n        run: dotnet run --project managed/Void.Managed.SmokeTest/Void.Managed.SmokeTest.csproj --configuration Release\n\n      - name: Configure native VOID Engine
         run: cmake -S . -B build/native-engine -A x64
 
       - name: Compile native engine and Lua runtime
