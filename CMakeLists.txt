@@ -227,24 +227,43 @@ if(NOT VOID_NUGET_LOCALS_RESULT EQUAL 0)
     )
 endif()
 
-# Parse only the label separator. A regex that consumes a drive-letter colon
-# can accidentally turn a Windows path such as C:\Users into \Users.
-string(FIND "${VOID_NUGET_LOCALS}" ":" VOID_NUGET_LABEL_SEPARATOR)
-if(VOID_NUGET_LABEL_SEPARATOR LESS 0)
-    message(FATAL_ERROR
-        "Unexpected output from 'dotnet nuget locals': ${VOID_NUGET_LOCALS}"
-    )
+# Prefer NuGet's explicit override when present. Otherwise parse the labeled
+# output without ever treating the drive-letter colon (C:) as the separator.
+set(VOID_NUGET_ROOT_CANDIDATES "")
+if(DEFINED ENV{NUGET_PACKAGES} AND NOT "$ENV{NUGET_PACKAGES}" STREQUAL "")
+    list(APPEND VOID_NUGET_ROOT_CANDIDATES "$ENV{NUGET_PACKAGES}")
 endif()
-math(EXPR VOID_NUGET_PATH_START "${VOID_NUGET_LABEL_SEPARATOR} + 1")
-string(SUBSTRING "${VOID_NUGET_LOCALS}" ${VOID_NUGET_PATH_START} -1
-    VOID_NUGET_GLOBAL_PACKAGES)
-string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
-file(TO_CMAKE_PATH "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
 
-if(NOT IS_DIRECTORY "${VOID_NUGET_GLOBAL_PACKAGES}")
+string(REGEX REPLACE "^[^:]*:[ \\t]*" "" VOID_NUGET_GLOBAL_PACKAGES
+    "${VOID_NUGET_LOCALS}")
+string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
+if(NOT VOID_NUGET_GLOBAL_PACKAGES STREQUAL "")
+    list(APPEND VOID_NUGET_ROOT_CANDIDATES "${VOID_NUGET_GLOBAL_PACKAGES}")
+endif()
+
+# Include the standard NuGet location as a fallback for runner images whose
+# localized CLI output or CMake path conversion differs from the expected form.
+if(WIN32 AND DEFINED ENV{USERPROFILE})
+    list(APPEND VOID_NUGET_ROOT_CANDIDATES "$ENV{USERPROFILE}/.nuget/packages")
+elseif(DEFINED ENV{HOME})
+    list(APPEND VOID_NUGET_ROOT_CANDIDATES "$ENV{HOME}/.nuget/packages")
+endif()
+
+set(VOID_NUGET_GLOBAL_PACKAGES "")
+foreach(candidate_root IN LISTS VOID_NUGET_ROOT_CANDIDATES)
+    file(TO_CMAKE_PATH "${candidate_root}" candidate_root_normalized)
+    if(IS_DIRECTORY "${candidate_root_normalized}")
+        set(VOID_NUGET_GLOBAL_PACKAGES "${candidate_root_normalized}")
+        break()
+    endif()
+endforeach()
+
+if(VOID_NUGET_GLOBAL_PACKAGES STREQUAL "")
+    string(JOIN "\\n  " VOID_NUGET_ROOT_DIAGNOSTIC ${VOID_NUGET_ROOT_CANDIDATES})
     message(FATAL_ERROR
-        "NuGet global package directory does not exist: '${VOID_NUGET_GLOBAL_PACKAGES}'. "
-        "Raw dotnet output: '${VOID_NUGET_LOCALS}'"
+        "NuGet global package directory could not be resolved. "
+        "Raw dotnet output: '${VOID_NUGET_LOCALS}'. "
+        "Checked: ${VOID_NUGET_ROOT_DIAGNOSTIC}"
     )
 endif()
 
