@@ -230,7 +230,7 @@ int ui_open_files(lua_State*)
     if (!window_handle) return 0;
 
     static const SDL_DialogFileFilter filters[] = {
-        {"Audio files", "mp3;wav;flac;ogg;m4a;aac;opus;wma"},
+        {"Audio files", "mp3;wav;flac;ogg"},
         {"All files", "*"}
     };
 
