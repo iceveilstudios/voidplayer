@@ -348,29 +348,13 @@ else()
         list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/${framework_file}")
     endforeach()
 
-    # Add optional static compression libraries in dependency order.
+    # Match the .NET 8 Unix NativeAOT target: link its bundled zlib archive
+    # when present and always include the platform zlib linker dependency.
     if(EXISTS "${VOID_AOT_FRAMEWORK_DIR}/libz.a")
         list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/libz.a")
-    else()
-        list(APPEND VOID_AOT_SYSTEM_LIBRARIES z)
     endif()
 
-    foreach(optional_library IN ITEMS
-        libbrotlienc.a
-        libbrotlidec.a
-        libbrotlicommon.a
-        libzstd.a
-    )
-        if(EXISTS "${VOID_AOT_FRAMEWORK_DIR}/${optional_library}")
-            list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/${optional_library}")
-        endif()
-    endforeach()
-
-    if(EXISTS "${VOID_AOT_SDK_DIR}/nonportable.txt")
-        list(APPEND VOID_AOT_SYSTEM_LIBRARIES ssl crypto)
-    endif()
-
-    list(APPEND VOID_AOT_SYSTEM_LIBRARIES dl rt m stdc++ gcc_s)
+    list(APPEND VOID_AOT_SYSTEM_LIBRARIES dl z rt m)
 endif()
 
 message(STATUS "Using NativeAOT SDK: ${VOID_AOT_SDK_DIR}")
@@ -462,6 +446,7 @@ else()
         ${VOID_AOT_SYSTEM_LIBRARIES}
     )
     target_link_options(void-player PRIVATE
+        "-pthread"
         "-Wl,--require-defined,NativeAOT_StaticInitialization"
     )
     target_compile_options(void-player PRIVATE -Wall -Wextra -Wpedantic)
