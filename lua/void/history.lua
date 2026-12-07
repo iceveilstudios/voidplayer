@@ -42,8 +42,13 @@ local function write(path, value)
     local wrote = file:write(content)
     file:close()
     if not wrote then os.remove(temporary); return false end
+    if os.rename(temporary, path) then return true end
+    -- Windows may reject replacing an existing file; keep the temp copy
+    -- until the fallback replacement is ready.
     os.remove(path)
-    return os.rename(temporary, path) ~= nil
+    if os.rename(temporary, path) then return true end
+    os.remove(temporary)
+    return false
 end
 
 local function available(path)
