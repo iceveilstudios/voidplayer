@@ -25,11 +25,6 @@ uint32_t next_random(uint32_t* state)
 
 } // namespace
 
-extern "C" uint32_t ve_cpp_queue_random_next(uint32_t* state)
-{
-    return next_random(state);
-}
-
 extern "C" int ve_cpp_queue_next(
     size_t queue_count,
     int current_index,
