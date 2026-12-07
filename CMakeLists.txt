@@ -23,7 +23,6 @@ FetchContent_Declare(
     lua
     URL https://www.lua.org/ftp/lua-5.4.9.tar.gz
     URL_HASH SHA256=2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
 FetchContent_GetProperties(lua)
@@ -79,6 +78,10 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(void_lua PUBLIC m ${CMAKE_DL_LIBS})
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Threads REQUIRED)
+endif()
+
 function(configure_void_engine target)
     target_include_directories(${target} PRIVATE
         "${miniaudio_SOURCE_DIR}"
@@ -101,16 +104,12 @@ function(configure_void_engine target)
     endif()
 endfunction()
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    find_package(Threads REQUIRED)
-endif()
-
 set(VOID_ENGINE_SOURCES
     native/void_engine.c
     native/void_queue.cpp
 )
 
-# Shared build remains available during the Python-to-Lua migration.
+# Keep the shared library until the old Python frontend is fully migrated.
 add_library(void_engine SHARED ${VOID_ENGINE_SOURCES})
 target_compile_definitions(void_engine PRIVATE VOID_ENGINE_BUILD VOID_ENGINE_SHARED)
 configure_void_engine(void_engine)
@@ -122,8 +121,7 @@ set_target_properties(void_engine PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native/$<CONFIG>"
 )
 
-# The Lua executable links the engine statically; the shared target above
-# is retained temporarily for the existing Python application.
+# The new Lua executable uses a static copy of the native engine.
 add_library(void_engine_static STATIC ${VOID_ENGINE_SOURCES})
 set_target_properties(void_engine_static PROPERTIES
     POSITION_INDEPENDENT_CODE ON
@@ -132,21 +130,14 @@ set_target_properties(void_engine_static PROPERTIES
 )
 configure_void_engine(void_engine_static)
 
-add_library(void_lua_runtime STATIC
-    native/void_lua.cpp
-)
+add_library(void_lua_runtime STATIC native/void_lua.cpp)
 target_include_directories(void_lua_runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/native"
 )
 target_compile_features(void_lua_runtime PRIVATE cxx_std_17)
-target_link_libraries(void_lua_runtime PUBLIC
-    void_lua
-    void_engine_static
-)
+target_link_libraries(void_lua_runtime PUBLIC void_lua void_engine_static)
 
-add_executable(void-player
-    native/void_player_main.cpp
-)
+add_executable(void-player native/void_player_main.cpp)
 target_compile_features(void-player PRIVATE cxx_std_17)
 target_compile_definitions(void-player PRIVATE VOID_PLAYER_VERSION="0.1.0")
 target_link_libraries(void-player PRIVATE void_lua_runtime)
