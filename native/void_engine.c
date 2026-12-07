@@ -16,6 +16,26 @@
 #undef STB_VORBIS_HEADER_ONLY
 #include "extras/stb_vorbis.c"
 
+struct ve_context {
+    ma_engine engine;
+    ma_sound sound;
+    ma_bool32 engine_ready;
+    ma_bool32 sound_ready;
+    ma_bool32 paused;
+    ma_uint32 sample_rate;
+    uint64_t duration_ms;
+    float volume;
+    char last_error[256];
+
+    char** queue;
+    size_t queue_count;
+    size_t queue_capacity;
+    int current_index;
+    ma_bool32 shuffle_enabled;
+    ma_bool32 repeat_enabled;
+    uint32_t random_state;
+};
+
 static void ve_release_sound(ve_context* context)
 {
     if (!context) {
@@ -43,26 +63,6 @@ static uint64_t ve_seconds_to_ms(float seconds)
         ? UINT64_MAX
         : (uint64_t)milliseconds;
 }
-
-struct ve_context {
-    ma_engine engine;
-    ma_sound sound;
-    ma_bool32 engine_ready;
-    ma_bool32 sound_ready;
-    ma_bool32 paused;
-    ma_uint32 sample_rate;
-    uint64_t duration_ms;
-    float volume;
-    char last_error[256];
-
-    char** queue;
-    size_t queue_count;
-    size_t queue_capacity;
-    int current_index;
-    ma_bool32 shuffle_enabled;
-    ma_bool32 repeat_enabled;
-    uint32_t random_state;
-};
 
 static void ve_set_error(ve_context* context, const char* message, ma_result result)
 {
