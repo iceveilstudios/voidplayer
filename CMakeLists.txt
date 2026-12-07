@@ -223,7 +223,10 @@ if(WIN32 AND MSVC)
     string(REGEX REPLACE "^[^:]+: *" "" VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
     string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
 
+    get_filename_component(VOID_DOTNET_ROOT "${DOTNET_EXECUTABLE}" DIRECTORY)
     file(GLOB_RECURSE VOID_AOT_GC_CANDIDATES
+        "${VOID_NUGET_GLOBAL_PACKAGES}/microsoft.netcore.app.runtime.aot.win-x64/Runtime.WorkstationGC.lib"
+        "${VOID_DOTNET_ROOT}/packs/Microsoft.NETCore.App.Runtime.AOT.win-x64/Runtime.WorkstationGC.lib"
         "${VOID_NUGET_GLOBAL_PACKAGES}/runtime.win-x64.microsoft.dotnet.ilcompiler/Runtime.WorkstationGC.lib"
     )
     list(SORT VOID_AOT_GC_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
@@ -245,19 +248,12 @@ if(WIN32 AND MSVC)
         )
     endif()
 
+    # These are the native inputs used by the .NET 8 NativeAOT Windows target.
     set(VOID_AOT_RUNTIME_FILES
-        dllmain.obj
         bootstrapperdll.obj
         Runtime.WorkstationGC.lib
         eventpipe-disabled.lib
         Runtime.VxsortDisabled.lib
-        standalonegc-disabled.lib
-        aotminipal.lib
-        zlibstatic.lib
-        brotlicommon.lib
-        brotlienc.lib
-        brotlidec.lib
-        zstd_static.lib
         System.Globalization.Native.Aot.lib
         System.IO.Compression.Native.Aot.lib
     )
@@ -339,7 +335,12 @@ if(MSVC)
         advapi32 bcrypt crypt32 dbghelp dnsapi iphlpapi kernel32 mswsock ncrypt
         normaliz ntdll ole32 oleaut32 secur32 Synchronization user32 version ws2_32
     )
-    target_link_options(void-player PRIVATE "/INCLUDE:NativeAOT_StaticInitialization")
+    target_link_options(void-player PRIVATE
+        "/INCLUDE:NativeAOT_StaticInitialization"
+        "/NODEFAULTLIB:libucrt.lib"
+        "/DEFAULTLIB:ucrt.lib"
+        "/INCREMENTAL:NO"
+    )
 else()
     target_compile_options(void_lua_runtime PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(void_ui_runtime PRIVATE -Wall -Wextra -Wpedantic)
