@@ -18,7 +18,14 @@ The Lua desktop application is being built as the replacement frontend for the o
 | `lua/void/app.lua` | Initializes the native player and owns the main event loop. |
 | `lua/void/screen.lua` | Draws the library, player controls and playback progress. |
 | `lua/void/library.lua` | Manages the track list, loading and queue navigation. |
-| `lua/void/theme.lua` | Stores the selected theme and its colors. |
+| `lua/void/theme.lua` | Four dark/light blue/red palettes. |
+| `lua/void/history.lua` | Recent tracks and session persistence using JSON files. |
+| `lua/void/json.lua` | Small dependency-free JSON encoder/decoder. |
+| `lua/void/settings.lua` | Theme and playback preference defaults/normalization. |
+| `lua/void/metadata.lua` | Filename-based title/artist fallback; native tag extraction is pending. |
+| `lua/void/artwork.lua` | Artwork interface/cache placeholder until SDL texture decoding is exposed. |
+| `lua/void/playlist.lua` | Search and playlist removal/clear operations. |
+| `lua/void/dialogs.lua` | Dialog action boundary for future native confirmation UI. |
 | `lua/void/util.lua` | Shared drawing, hit-testing, filename and time helpers. |
 
 The modules are plain Lua files. They do not introduce another runtime or external Lua dependency.
@@ -90,4 +97,4 @@ The first renderer pass uses SDL3's small built-in bitmap debug font. It is deli
 
 ## Migration still in progress
 
-The Lua frontend currently covers basic local playback and queue interaction. Session persistence, recent history, metadata extraction, embedded artwork, filtering/search, and final packaging are not migrated yet. The existing Python frontend and its dependencies must not be removed until those features are implemented and tested on both Windows and Linux.
+The Lua frontend currently covers basic local playback and queue interaction. Recent history and session persistence are now handled by Lua JSON modules. The playlist module has search/removal operations ready for UI wiring. Metadata currently falls back to the filename; embedded tag extraction and cover decoding still need native support. The current SDL3 binding has no text-input, image-texture, or modal-dialog API, so those UI features remain pending. Python stays intact until feature parity and Windows/Linux runtime tests are complete. The existing Python frontend and its dependencies must not be removed until those features are implemented and tested on both Windows and Linux.
