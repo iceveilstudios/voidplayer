@@ -24,7 +24,9 @@ function M.apply(state, saved)
     state.theme_name = M.normalize(saved.theme)
     state.shuffle = saved.shuffle == true
     state.repeat_mode = math.max(0, math.min(2, tonumber(saved.repeat_mode) or 0))
-    state.volume = math.max(0, math.min(1, tonumber(saved.volume) or 0.70))
+    if saved.volume ~= nil then
+        state.volume = math.max(0, math.min(1, tonumber(saved.volume) or 0.70))
+    end
 end
 
 function M.save(state)
