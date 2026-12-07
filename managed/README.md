@@ -1,28 +1,42 @@
-# VOID Managed
+# VOID Performance
 
-Experimental C# module for non-real-time CPU work in VOID Player.
+The managed C# subsystem provides bounded background work and resource
+accounting for VOID Player.
 
-## Current scope
+## Responsibilities
 
-- Bounded parallel work scheduling.
-- Defaults to leaving one logical processor available when possible.
-- Supports cancellation.
-- Uses only the .NET base class library.
+- **CPU:** run independent, non-real-time jobs with a bounded worker count.
+- **Memory:** track reservations made by optional caches through
+  `MemoryBudget`. It does not allocate, free, or forcibly trim process memory.
+- **Disk:** limit concurrent file-system jobs. The default is two operations,
+  with a maximum of four to avoid flooding slower drives.
+- **Monitoring:** sample process CPU usage, working-set memory, managed heap
+  size, cache reservations, and disk scheduler activity.
 
-## Important
+## Basic use
 
-This module is an isolated prototype. It is not connected to the audio callback,
-the C engine, the C++ layer, or the Python application yet.
+```csharp
+using Void.Managed;
 
-Keep real-time audio processing in C. Do not call this scheduler from the audio
-callback: managed scheduling and garbage collection do not provide hard
-real-time guarantees.
+var performance = new VoidPerformance();
 
-The module targets .NET 8 and can be built on Windows and Linux:
+if (performance.Memory.TryReserve(1024 * 1024))
+{
+    // Add the corresponding cache entry here.
+}
 
-```sh
-dotnet build managed/Void.Managed/Void.Managed.csproj --configuration Release
+PerformanceSnapshot snapshot = performance.Capture();
+Console.WriteLine($"CPU: {snapshot.CpuUsagePercent:F1}%");
+Console.WriteLine($"RAM: {snapshot.WorkingSetBytes} bytes");
 ```
 
-No performance improvement is assumed. Benchmark the actual workloads before
-connecting this module to the engine.
+Call `Memory.Release` when the associated cache entry is removed. The
+scheduler callbacks must never be invoked from the audio callback.
+
+## Integration status
+
+This project currently builds as a .NET 8 managed library. The native Lua/C/C++
+executable does not load it yet. A native hosting or NativeAOT integration
+must be validated on Windows and Linux before the module can be considered
+part of the standalone player. Until then, the native audio path remains
+independent of the managed runtime.
