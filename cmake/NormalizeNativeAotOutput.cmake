@@ -2,6 +2,12 @@ if(NOT DEFINED OUTPUT_FILE OR NOT DEFINED PUBLISH_DIR OR NOT DEFINED PLATFORM)
     message(FATAL_ERROR "NativeAOT output normalization requires OUTPUT_FILE, PUBLISH_DIR and PLATFORM.")
 endif()
 
+# Some CMake generators preserve quotes embedded in -D arguments. Remove them
+# before using these values as filesystem paths or comparing the platform name.
+string(REPLACE "\"" "" OUTPUT_FILE "${OUTPUT_FILE}")
+string(REPLACE "\"" "" PUBLISH_DIR "${PUBLISH_DIR}")
+string(REPLACE "\"" "" PLATFORM "${PLATFORM}")
+
 if(EXISTS "${OUTPUT_FILE}")
     return()
 endif()
