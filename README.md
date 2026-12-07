@@ -81,6 +81,7 @@ For building the native engine:
 - A C and C++ compiler (Visual Studio Build Tools on Windows; GCC/G++ or Clang on Linux)
 - Git, so CMake can fetch the pinned miniaudio source
 - .NET 8 SDK and the NativeAOT toolchain (Clang and zlib development headers on Linux)
+- .NET 8 SDK and the NativeAOT toolchain (Clang and zlib development headers on Linux)
 
 ## Build the native engine on Windows
 
@@ -170,6 +171,8 @@ void-player/
 ├── native/
 │   ├── void_performance.cpp
 │   ├── void_performance.h
+│   ├── void_performance.cpp
+│   ├── void_performance.h
 │   ├── void_engine.c
 │   ├── void_engine.h
 │   ├── void_lua.cpp
@@ -182,6 +185,7 @@ void-player/
 │   └── README.md
 ├── managed/
 │   └── Void.Managed/
+│       └── NativeExports.cs
 │       └── NativeExports.cs
 ├── packaging/
 │   └── linux/
