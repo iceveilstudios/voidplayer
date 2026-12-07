@@ -9,6 +9,7 @@ set(FETCHCONTENT_QUIET OFF)
 # SDL3 provides the cross-platform desktop window, renderer and native dialogs.
 # Build it statically so the Lua desktop runtime does not need SDL3.dll/libSDL3.so.
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_FORCE_STATIC_VCRT ON CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
