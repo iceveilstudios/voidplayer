@@ -220,11 +220,11 @@ if(WIN32 AND MSVC)
     if(NOT VOID_NUGET_LOCALS_RESULT EQUAL 0)
         message(FATAL_ERROR "Could not locate the NuGet global package directory.")
     endif()
-    string(REGEX REPLACE "^[^:]+:[ \\t]*" "" VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
+    string(REGEX REPLACE "^[^:]+: *" "" VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
     string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
 
     file(GLOB_RECURSE VOID_AOT_GC_CANDIDATES
-        "${VOID_NUGET_GLOBAL_PACKAGES}/runtime.win-x64.microsoft.dotnet.ilcompiler/*/Runtime.WorkstationGC.lib"
+        "${VOID_NUGET_GLOBAL_PACKAGES}/runtime.win-x64.microsoft.dotnet.ilcompiler/Runtime.WorkstationGC.lib"
     )
     list(SORT VOID_AOT_GC_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
 
