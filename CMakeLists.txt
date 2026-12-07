@@ -11,6 +11,11 @@ project(VOIDEngine LANGUAGES C CXX)
 
 include(FetchContent)
 
+# Keep URL extraction timestamps current and compatible with CMake 3.20.
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+
 set(FETCHCONTENT_QUIET OFF)
 
 # SDL3 provides the cross-platform desktop window, renderer and native dialogs.
@@ -43,24 +48,22 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/mackron/miniaudio.git
     GIT_TAG 0.11.26
     GIT_SHALLOW TRUE
+    # miniaudio is consumed as a single header, not as a CMake subproject.
+    SOURCE_SUBDIR cmake-unused
 )
 
-FetchContent_GetProperties(miniaudio)
-if(NOT miniaudio_POPULATED)
-    FetchContent_Populate(miniaudio)
-endif()
+FetchContent_MakeAvailable(miniaudio)
 
 # Lua is embedded and linked statically into the native runtime.
 FetchContent_Declare(
     lua
     URL https://www.lua.org/ftp/lua-5.4.9.tar.gz
     URL_HASH SHA256=2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6
+    # Lua is compiled from its C sources; it has no CMake project to add.
+    SOURCE_SUBDIR cmake-unused
 )
 
-FetchContent_GetProperties(lua)
-if(NOT lua_POPULATED)
-    FetchContent_Populate(lua)
-endif()
+FetchContent_MakeAvailable(lua)
 
 set(LUA_SOURCE_DIR "${lua_SOURCE_DIR}/src")
 
@@ -243,31 +246,46 @@ if(NOT VOID_NUGET_LOCALS_RESULT EQUAL 0)
     )
 endif()
 
-# Prefer NuGet's explicit override when present. Otherwise parse the labeled
-# output without ever treating the drive-letter colon (C:) as the separator.
+# Prefer NuGet's explicit override, then the standard user cache, and
+# finally the path reported by dotnet. Normalize Windows separators ourselves
+# so CMake never treats a drive-letter colon as a path-list delimiter.
 set(VOID_NUGET_ROOT_CANDIDATES "")
+
 if(DEFINED ENV{NUGET_PACKAGES} AND NOT "$ENV{NUGET_PACKAGES}" STREQUAL "")
-    list(APPEND VOID_NUGET_ROOT_CANDIDATES "$ENV{NUGET_PACKAGES}")
+    string(REPLACE "\\" "/" VOID_NUGET_OVERRIDE "$ENV{NUGET_PACKAGES}")
+    list(APPEND VOID_NUGET_ROOT_CANDIDATES "${VOID_NUGET_OVERRIDE}")
 endif()
 
-string(REGEX REPLACE "^[^:]*:[ \\t]*" "" VOID_NUGET_GLOBAL_PACKAGES
-    "${VOID_NUGET_LOCALS}")
+if(WIN32 AND DEFINED ENV{USERPROFILE})
+    string(REPLACE "\\" "/" VOID_NUGET_USERPROFILE "$ENV{USERPROFILE}")
+    list(APPEND VOID_NUGET_ROOT_CANDIDATES
+        "${VOID_NUGET_USERPROFILE}/.nuget/packages")
+elseif(DEFINED ENV{HOME})
+    string(REPLACE "\\" "/" VOID_NUGET_HOME "$ENV{HOME}")
+    list(APPEND VOID_NUGET_ROOT_CANDIDATES
+        "${VOID_NUGET_HOME}/.nuget/packages")
+endif()
+
+# dotnet prints "global-packages: <path>". Find the label separator ": "
+# exactly; a regex that treats any colon as a delimiter can truncate C:\ paths.
+string(FIND "${VOID_NUGET_LOCALS}" ": " VOID_NUGET_LABEL_SEPARATOR)
+if(VOID_NUGET_LABEL_SEPARATOR GREATER_EQUAL 0)
+    math(EXPR VOID_NUGET_PATH_START "${VOID_NUGET_LABEL_SEPARATOR} + 2")
+    string(SUBSTRING "${VOID_NUGET_LOCALS}" ${VOID_NUGET_PATH_START} -1
+        VOID_NUGET_GLOBAL_PACKAGES)
+else()
+    set(VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
+endif()
 string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
+string(REPLACE "\\" "/" VOID_NUGET_GLOBAL_PACKAGES
+    "${VOID_NUGET_GLOBAL_PACKAGES}")
 if(NOT VOID_NUGET_GLOBAL_PACKAGES STREQUAL "")
     list(APPEND VOID_NUGET_ROOT_CANDIDATES "${VOID_NUGET_GLOBAL_PACKAGES}")
 endif()
 
-# Include the standard NuGet location as a fallback for runner images whose
-# localized CLI output or CMake path conversion differs from the expected form.
-if(WIN32 AND DEFINED ENV{USERPROFILE})
-    list(APPEND VOID_NUGET_ROOT_CANDIDATES "$ENV{USERPROFILE}/.nuget/packages")
-elseif(DEFINED ENV{HOME})
-    list(APPEND VOID_NUGET_ROOT_CANDIDATES "$ENV{HOME}/.nuget/packages")
-endif()
-
 set(VOID_NUGET_GLOBAL_PACKAGES "")
 foreach(candidate_root IN LISTS VOID_NUGET_ROOT_CANDIDATES)
-    file(TO_CMAKE_PATH "${candidate_root}" candidate_root_normalized)
+    string(REPLACE "\\" "/" candidate_root_normalized "${candidate_root}")
     if(IS_DIRECTORY "${candidate_root_normalized}")
         set(VOID_NUGET_GLOBAL_PACKAGES "${candidate_root_normalized}")
         break()
