@@ -40,8 +40,11 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 
-      - name: Compile native VOID Engine
+      - name: Compile native engine and Lua runtime
         run: cmake --build build/native-engine --config Release --parallel 2
+
+      - name: Smoke test Lua runtime
+        run: ./build/native-engine/bin/Release/void-player --version
 
       - name: Verify native library
         run: |
