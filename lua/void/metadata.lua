@@ -2,7 +2,7 @@ local M = {}
 local cache = {}
 
 local function filename(path)
-    local normalized = tostring(path):gsub("\\\\", "/")
+    local normalized = tostring(path):gsub("\\", "/")
     local name = normalized:match("([^/]+)$") or normalized
     return (name:gsub("%.[^%.]+$", ""))
 end
