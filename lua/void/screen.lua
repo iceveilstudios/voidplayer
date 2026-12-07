@@ -28,7 +28,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
 
     text(26, 24, "VOID PLAYER", 3, white)
     text(28, 58, "ICEVEIL STUDIOS / NATIVE AUDIO", 1, muted)
-    rect(24, 82, width - 48, 1, {42, 52, 68})
+    rect(24, 82, width - 48, 1, palette.border)
 
     local theme_clicked = button(width - 172, 25, 142, 38,
         theme.name:upper():gsub("%-", " "), false)
@@ -37,7 +37,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
     rect(sx, 104, sw, height - 146, palette.panel)
     text(42, 124, "YOUR LIBRARY", 2, white)
     text(42, 151, tostring(#tracks) .. " TRACKS", 1, muted)
-    rect(42, 174, sw - 36, 1, {44, 54, 70})
+    rect(42, 174, sw - 36, 1, palette.border)
     local add_clicked = button(42, 190, sw - 36, 42, "+ ADD MUSIC", false)
 
     local row_y = 250
@@ -48,7 +48,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
         local selected = i == current
 
         rect(40, y, sw - 32, 43,
-            selected and palette.soft or {25, 34, 49})
+            selected and palette.soft or palette.panel)
         if selected then rect(40, y, 3, 43, palette.accent) end
 
         text(54, y + 7, string.format("%02d", i), 1, muted)
@@ -67,7 +67,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
     end
 
     -- Player
-    rect(cx, 104, cw, height - 146, {19, 26, 38})
+    rect(cx, 104, cw, height - 146, palette.panel)
     text(cx + 24, 124, "NOW PLAYING", 2, white)
     text(cx + 24, 151, state.status, 1, muted)
 
@@ -100,7 +100,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
     local ratio = state.duration > 0
         and math.min(1, state.position / state.duration) or 0
 
-    rect(bx, by, bw, 5, {48, 58, 73})
+    rect(bx, by, bw, 5, palette.border)
     if ratio > 0 then rect(bx, by, math.floor(bw * ratio), 5, palette.accent) end
     text(bx, by + 14, util.time_text(state.position), 1, muted)
 
@@ -123,7 +123,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
 
     text(cx + cw - 210, height - 57, "VOLUME", 1, muted)
     local vx, vy = cx + cw - 142, height - 53
-    rect(vx, vy, 112, 5, {48, 58, 73})
+    rect(vx, vy, 112, 5, palette.border)
     rect(vx, vy, math.floor(112 * volume), 5, palette.accent)
 
     if clicked then
