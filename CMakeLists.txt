@@ -183,14 +183,13 @@ target_link_libraries(void_ui_runtime PUBLIC void_lua SDL3::SDL3-static)
 add_executable(void-player
     native/void_player_main.cpp
     native/void_performance.cpp
+    native/void_performance_fallback.cpp
 )
-add_dependencies(void-player void_performance_aot)
 target_compile_features(void-player PRIVATE cxx_std_17)
 target_compile_definitions(void-player PRIVATE VOID_PLAYER_VERSION="0.1.0")
 target_link_libraries(void-player PRIVATE
     void_ui_runtime
     void_lua_runtime
-    void_performance_native
 )
 
 set_target_properties(void-player PROPERTIES
