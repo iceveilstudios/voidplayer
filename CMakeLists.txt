@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-# NativeAOT's .NET 10 helper libraries use the release UCRT.
+# Keep the MSVC targets on the dynamic UCRT.
 # Keep all MSVC targets, including SDL3, on the matching dynamic CRT (/MD).
 # CMP0091 must be enabled before project() initializes the C/C++ toolchains.
 cmake_policy(SET CMP0091 NEW)
@@ -36,7 +36,7 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(SDL3)
 
-# Keep SDL3 on the same CRT as the NativeAOT runtime and VOID executable.
+# Keep SDL3 on the same CRT as the VOID executable.
 if(MSVC AND TARGET SDL3-static)
     set_property(TARGET SDL3-static PROPERTY
         MSVC_RUNTIME_LIBRARY "${CMAKE_MSVC_RUNTIME_LIBRARY}"
@@ -180,270 +180,6 @@ target_include_directories(void_ui_runtime PRIVATE
 target_compile_features(void_ui_runtime PRIVATE cxx_std_17)
 target_link_libraries(void_ui_runtime PUBLIC void_lua SDL3::SDL3-static)
 
-# Build the C# subsystem as an experimental NativeAOT static library.
-# NativeAOT static libraries require explicit framework/runtime inputs when
-# linked into a regular C/C++ executable.
-find_program(DOTNET_EXECUTABLE dotnet REQUIRED)
-
-if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "VOID Performance NativeAOT currently requires a 64-bit target.")
-endif()
-
-if(WIN32)
-    if(NOT MSVC)
-        message(FATAL_ERROR "Windows NativeAOT integration currently requires the MSVC toolchain.")
-    endif()
-    set(VOID_PERFORMANCE_RID "win-x64")
-    set(VOID_PERFORMANCE_LIBRARY_NAME "VoidPerformance.lib")
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(VOID_PERFORMANCE_RID "linux-x64")
-    set(VOID_PERFORMANCE_LIBRARY_NAME "VoidPerformance.a")
-else()
-    message(FATAL_ERROR "VOID Performance NativeAOT currently supports Windows x64 and Linux x64.")
-endif()
-
-set(VOID_PERFORMANCE_PUBLISH_DIR "${CMAKE_BINARY_DIR}/void-performance/${VOID_PERFORMANCE_RID}")
-
-# Restore the exact RID-specific NativeAOT package during configuration.
-execute_process(
-    COMMAND "${DOTNET_EXECUTABLE}" --version
-    OUTPUT_VARIABLE VOID_DOTNET_VERSION
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE VOID_DOTNET_VERSION_RESULT
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-)
-if(NOT VOID_DOTNET_VERSION_RESULT EQUAL 0 OR
-   NOT VOID_DOTNET_VERSION STREQUAL "10.0.404")
-    message(FATAL_ERROR
-        "VOID Player requires the pinned .NET SDK 10.0.404 from global.json. "
-        "Detected: '${VOID_DOTNET_VERSION}'."
-    )
-endif()
-
-execute_process(
-    COMMAND "${DOTNET_EXECUTABLE}" restore
-        "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
-        --runtime "${VOID_PERFORMANCE_RID}"
-        -p:PublishAot=true
-        -p:OptimizationPreference=Speed
-    RESULT_VARIABLE VOID_AOT_RESTORE_RESULT
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-)
-if(NOT VOID_AOT_RESTORE_RESULT EQUAL 0)
-    message(FATAL_ERROR "Could not restore the ${VOID_PERFORMANCE_RID} NativeAOT toolchain.")
-endif()
-
-execute_process(
-    COMMAND "${DOTNET_EXECUTABLE}" nuget locals global-packages --list
-    OUTPUT_VARIABLE VOID_NUGET_LOCALS
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE VOID_NUGET_LOCALS_RESULT
-)
-if(NOT VOID_NUGET_LOCALS_RESULT EQUAL 0)
-    message(FATAL_ERROR
-        "Could not locate the NuGet global package directory. "
-        "dotnet nuget locals returned: ${VOID_NUGET_LOCALS}"
-    )
-endif()
-
-# Prefer NuGet's explicit override, then the standard user cache, and
-# finally the path reported by dotnet. Normalize Windows separators ourselves
-# so CMake never treats a drive-letter colon as a path-list delimiter.
-set(VOID_NUGET_ROOT_CANDIDATES "")
-
-if(DEFINED ENV{NUGET_PACKAGES} AND NOT "$ENV{NUGET_PACKAGES}" STREQUAL "")
-    string(REPLACE "\\" "/" VOID_NUGET_OVERRIDE "$ENV{NUGET_PACKAGES}")
-    list(APPEND VOID_NUGET_ROOT_CANDIDATES "${VOID_NUGET_OVERRIDE}")
-endif()
-
-if(WIN32 AND DEFINED ENV{USERPROFILE})
-    string(REPLACE "\\" "/" VOID_NUGET_USERPROFILE "$ENV{USERPROFILE}")
-    list(APPEND VOID_NUGET_ROOT_CANDIDATES
-        "${VOID_NUGET_USERPROFILE}/.nuget/packages")
-elseif(DEFINED ENV{HOME})
-    string(REPLACE "\\" "/" VOID_NUGET_HOME "$ENV{HOME}")
-    list(APPEND VOID_NUGET_ROOT_CANDIDATES
-        "${VOID_NUGET_HOME}/.nuget/packages")
-endif()
-
-# dotnet prints "global-packages: <path>". Find the label separator ": "
-# exactly; a regex that treats any colon as a delimiter can truncate C:\ paths.
-string(FIND "${VOID_NUGET_LOCALS}" ": " VOID_NUGET_LABEL_SEPARATOR)
-if(VOID_NUGET_LABEL_SEPARATOR GREATER_EQUAL 0)
-    math(EXPR VOID_NUGET_PATH_START "${VOID_NUGET_LABEL_SEPARATOR} + 2")
-    string(SUBSTRING "${VOID_NUGET_LOCALS}" ${VOID_NUGET_PATH_START} -1
-        VOID_NUGET_GLOBAL_PACKAGES)
-else()
-    set(VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
-endif()
-string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
-string(REPLACE "\\" "/" VOID_NUGET_GLOBAL_PACKAGES
-    "${VOID_NUGET_GLOBAL_PACKAGES}")
-if(NOT VOID_NUGET_GLOBAL_PACKAGES STREQUAL "")
-    list(APPEND VOID_NUGET_ROOT_CANDIDATES "${VOID_NUGET_GLOBAL_PACKAGES}")
-endif()
-
-set(VOID_NUGET_GLOBAL_PACKAGES "")
-foreach(candidate_root IN LISTS VOID_NUGET_ROOT_CANDIDATES)
-    string(REPLACE "\\" "/" candidate_root_normalized "${candidate_root}")
-    if(IS_DIRECTORY "${candidate_root_normalized}")
-        set(VOID_NUGET_GLOBAL_PACKAGES "${candidate_root_normalized}")
-        break()
-    endif()
-endforeach()
-
-if(VOID_NUGET_GLOBAL_PACKAGES STREQUAL "")
-    string(JOIN "\\n  " VOID_NUGET_ROOT_DIAGNOSTIC ${VOID_NUGET_ROOT_CANDIDATES})
-    message(FATAL_ERROR
-        "NuGet global package directory could not be resolved. "
-        "Raw dotnet output: '${VOID_NUGET_LOCALS}'. "
-        "Checked: ${VOID_NUGET_ROOT_DIAGNOSTIC}"
-    )
-endif()
-
-# .NET 10 moved the RID-specific native runtime libraries out of the
-# runtime.<rid>.Microsoft.DotNet.ILCompiler package. They now live in
-# Microsoft.NETCore.App.Runtime.NativeAOT.<rid>/runtimes/<rid>/native.
-set(VOID_AOT_PACKAGE_NAME "microsoft.netcore.app.runtime.nativeaot.${VOID_PERFORMANCE_RID}")
-file(GLOB VOID_AOT_NATIVE_CANDIDATES LIST_DIRECTORIES true
-    "${VOID_NUGET_GLOBAL_PACKAGES}/${VOID_AOT_PACKAGE_NAME}/*/runtimes/${VOID_PERFORMANCE_RID}/native"
-)
-list(SORT VOID_AOT_NATIVE_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
-
-set(VOID_AOT_NATIVE_DIR "")
-set(VOID_AOT_LINK_INPUTS "")
-set(VOID_AOT_SYSTEM_LIBRARIES "")
-
-if(WIN32)
-    # Keep this list aligned with Microsoft.NETCore.Native.Windows.targets.
-    # NativeLib=Static selects dllmain.obj and bootstrapperdll.obj.
-    # OptimizationPreference=Speed selects Runtime.VxsortEnabled.lib.
-    set(VOID_AOT_REQUIRED_FILES
-        dllmain.obj
-        bootstrapperdll.obj
-        Runtime.WorkstationGC.lib
-        eventpipe-disabled.lib
-        Runtime.VxsortEnabled.lib
-        standalonegc-disabled.lib
-        aotminipal.lib
-        zlibstatic.lib
-        brotlicommon.lib
-        brotlienc.lib
-        brotlidec.lib
-        zstd_static.lib
-        System.Globalization.Native.Aot.lib
-        System.IO.Compression.Native.Aot.lib
-    )
-else()
-    # Keep this list aligned with Microsoft.NETCore.Native.Unix.targets.
-    # NativeLib=Static selects libbootstrapperdll.o; Speed enables VxSort.
-    set(VOID_AOT_REQUIRED_FILES
-        libSystem.Native.a
-        libSystem.Globalization.Native.a
-        libSystem.IO.Compression.Native.a
-        libSystem.Net.Security.Native.a
-        libSystem.Security.Cryptography.Native.OpenSsl.a
-        libbootstrapperdll.o
-        libRuntime.WorkstationGC.a
-        libeventpipe-disabled.a
-        libRuntime.VxsortEnabled.a
-        libstandalonegc-disabled.a
-        libaotminipal.a
-        libstdc++compat.a
-        libz.a
-        libbrotlienc.a
-        libbrotlidec.a
-        libbrotlicommon.a
-        libzstd.a
-    )
-    list(APPEND VOID_AOT_SYSTEM_LIBRARIES dl rt m)
-endif()
-
-foreach(candidate_dir IN LISTS VOID_AOT_NATIVE_CANDIDATES)
-    set(candidate_valid TRUE)
-
-    foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_FILES)
-        if(NOT EXISTS "${candidate_dir}/${runtime_file}")
-            set(candidate_valid FALSE)
-            break()
-        endif()
-    endforeach()
-
-    if(candidate_valid)
-        set(VOID_AOT_NATIVE_DIR "${candidate_dir}")
-        break()
-    endif()
-endforeach()
-
-if(VOID_AOT_NATIVE_DIR STREQUAL "")
-    set(VOID_AOT_PACKAGE_DIAGNOSTIC "")
-    foreach(package_version_dir IN LISTS VOID_AOT_NATIVE_CANDIDATES)
-        file(GLOB candidate_files LIST_DIRECTORIES false "${package_version_dir}/*")
-        string(JOIN "\\n  " candidate_file_list ${candidate_files})
-        string(APPEND VOID_AOT_PACKAGE_DIAGNOSTIC
-            "\\nRuntime pack: ${package_version_dir}\\n  ${candidate_file_list}")
-    endforeach()
-
-    if(WIN32)
-        set(VOID_AOT_PLATFORM_LABEL "Windows")
-    else()
-        set(VOID_AOT_PLATFORM_LABEL "Linux")
-    endif()
-
-    message(FATAL_ERROR
-        "${VOID_AOT_PLATFORM_LABEL} NativeAOT runtime-pack files were not found. "
-        "NuGet root: '${VOID_NUGET_GLOBAL_PACKAGES}'. "
-        "Expected package: '${VOID_AOT_PACKAGE_NAME}' with its native files under "
-        "runtimes/${VOID_PERFORMANCE_RID}/native. "
-        "Check that dotnet restore completed with PublishAot=true and RID "
-        "${VOID_PERFORMANCE_RID}. "
-        "${VOID_AOT_PACKAGE_DIAGNOSTIC}"
-    )
-endif()
-
-foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_FILES)
-    list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_NATIVE_DIR}/${runtime_file}")
-endforeach()
-
-message(STATUS "Using NativeAOT runtime pack: ${VOID_AOT_NATIVE_DIR}")
-set(VOID_PERFORMANCE_LIBRARY "${VOID_PERFORMANCE_PUBLISH_DIR}/${VOID_PERFORMANCE_LIBRARY_NAME}")
-file(GLOB VOID_PERFORMANCE_CS CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/*.cs"
-)
-
-add_custom_command(
-    OUTPUT "${VOID_PERFORMANCE_LIBRARY}"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${VOID_PERFORMANCE_PUBLISH_DIR}"
-    COMMAND "${DOTNET_EXECUTABLE}" publish
-        "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
-        --configuration Release
-        --runtime "${VOID_PERFORMANCE_RID}"
-        --self-contained true
-        -p:PublishAot=true
-        -p:NativeLib=Static
-        -p:OptimizationPreference=Speed
-        --output "${VOID_PERFORMANCE_PUBLISH_DIR}"
-    COMMAND ${CMAKE_COMMAND}
-        -DOUTPUT_FILE="${VOID_PERFORMANCE_LIBRARY}"
-        -DPUBLISH_DIR="${VOID_PERFORMANCE_PUBLISH_DIR}"
-        -DPLATFORM="${CMAKE_SYSTEM_NAME}"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/NormalizeNativeAotOutput.cmake"
-    DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
-        ${VOID_PERFORMANCE_CS}
-        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/NormalizeNativeAotOutput.cmake"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    COMMENT "Compiling VOID Performance C# to a NativeAOT static library"
-    VERBATIM
-)
-
-add_custom_target(void_performance_aot DEPENDS "${VOID_PERFORMANCE_LIBRARY}")
-
-add_library(void_performance_native STATIC IMPORTED GLOBAL)
-set_target_properties(void_performance_native PROPERTIES
-    IMPORTED_LOCATION "${VOID_PERFORMANCE_LIBRARY}"
-)
-
 add_executable(void-player
     native/void_player_main.cpp
     native/void_performance.cpp
@@ -480,28 +216,9 @@ if(MSVC)
     target_compile_options(void_lua_runtime PRIVATE /W4)
     target_compile_options(void_ui_runtime PRIVATE /W4)
     target_compile_options(void-player PRIVATE /W4)
-    # Match NativeAOT's release CRT and retain its static initialization entry.
-    target_link_libraries(void-player PRIVATE ${VOID_AOT_LINK_INPUTS}
-        advapi32 bcrypt crypt32 iphlpapi kernel32 mswsock ncrypt
-        normaliz ntdll ole32 oleaut32 secur32 synchronization user32 version ws2_32
-    )
-    target_link_options(void-player PRIVATE
-        "/INCLUDE:NativeAOT_StaticInitialization"
-        "/NODEFAULTLIB:libucrt.lib"
-        "/DEFAULTLIB:ucrt.lib"
-        "/INCREMENTAL:NO"
-    )
+    target_link_options(void-player PRIVATE "/INCREMENTAL:NO")
 else()
     target_compile_options(void_lua_runtime PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(void_ui_runtime PRIVATE -Wall -Wextra -Wpedantic)
-    target_link_libraries(void-player PRIVATE
-        Threads::Threads
-        ${VOID_AOT_LINK_INPUTS}
-        ${VOID_AOT_SYSTEM_LIBRARIES}
-    )
-    target_link_options(void-player PRIVATE
-        "-pthread"
-        "-Wl,--require-defined,NativeAOT_StaticInitialization"
-    )
     target_compile_options(void-player PRIVATE -Wall -Wextra -Wpedantic)
 endif()
