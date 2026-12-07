@@ -6,6 +6,24 @@ include(FetchContent)
 
 set(FETCHCONTENT_QUIET OFF)
 
+# SDL3 provides the cross-platform desktop window, renderer and native dialogs.
+# Build it statically so the Lua desktop runtime does not need SDL3.dll/libSDL3.so.
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-3.4.22
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(SDL3)
+
 FetchContent_Declare(
     miniaudio
     GIT_REPOSITORY https://github.com/mackron/miniaudio.git
@@ -137,24 +155,33 @@ target_include_directories(void_lua_runtime PRIVATE
 target_compile_features(void_lua_runtime PRIVATE cxx_std_17)
 target_link_libraries(void_lua_runtime PUBLIC void_lua void_engine_static)
 
+add_library(void_ui_runtime STATIC native/void_ui.cpp)
+target_include_directories(void_ui_runtime PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/native"
+)
+target_compile_features(void_ui_runtime PRIVATE cxx_std_17)
+target_link_libraries(void_ui_runtime PUBLIC void_lua SDL3::SDL3-static)
+
 add_executable(void-player native/void_player_main.cpp)
 target_compile_features(void-player PRIVATE cxx_std_17)
 target_compile_definitions(void-player PRIVATE VOID_PLAYER_VERSION="0.1.0")
-target_link_libraries(void-player PRIVATE void_lua_runtime)
+target_link_libraries(void-player PRIVATE void_ui_runtime void_lua_runtime)
 
 set_target_properties(void-player PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>"
 )
 
 if(MSVC)
-    foreach(target void_lua void_lua_runtime void-player)
+    foreach(target void_lua void_lua_runtime void_ui_runtime void-player)
         set_property(TARGET ${target} PROPERTY
             MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
         )
     endforeach()
     target_compile_options(void_lua_runtime PRIVATE /W4)
+    target_compile_options(void_ui_runtime PRIVATE /W4)
     target_compile_options(void-player PRIVATE /W4)
 else()
     target_compile_options(void_lua_runtime PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(void_ui_runtime PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(void-player PRIVATE -Wall -Wextra -Wpedantic)
 endif()
