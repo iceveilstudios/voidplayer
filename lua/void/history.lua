@@ -71,6 +71,14 @@ local function valid_paths(items)
     return result
 end
 
+function M.load_settings()
+    return read(join("settings.json"))
+end
+
+function M.save_settings(value)
+    return write(join("settings.json"), value)
+end
+
 function M.load_recent()
     local tracks = valid_paths(read(join("recent_tracks.json")).tracks)
     while #tracks > M.max_recent do table.remove(tracks, 1) end
@@ -114,7 +122,7 @@ end
 
 function M.save_session(state)
     local tracks = valid_paths(state.tracks)
-    if #tracks == 0 then return false end
+    if #tracks == 0 then M.clear_session(); return true end
     local current_path = state.current > 0 and state.tracks[state.current] or nil
     local current = 1
     if current_path then
