@@ -1,5 +1,6 @@
 #include "void_lua.h"
 #include "void_ui.h"
+#include "void_performance.h"
 
 extern "C" {
 #include <lua.h>
