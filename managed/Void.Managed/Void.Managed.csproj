@@ -8,5 +8,6 @@
     <AssemblyName>VoidPerformance</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IlcGenerateWin32Resources>false</IlcGenerateWin32Resources>
   </PropertyGroup>
 </Project>
