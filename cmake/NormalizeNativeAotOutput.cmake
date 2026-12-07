@@ -13,17 +13,27 @@ if(EXISTS "${OUTPUT_FILE}")
 endif()
 
 if(PLATFORM STREQUAL "Linux")
-    set(CANDIDATE "${PUBLISH_DIR}/libVoidPerformance.a")
+    set(NATIVE_LIBRARY_NAME "libVoidPerformance.a")
 else()
-    set(CANDIDATE "${PUBLISH_DIR}/VoidPerformance.lib")
+    set(NATIVE_LIBRARY_NAME "VoidPerformance.lib")
 endif()
 
-if(NOT EXISTS "${CANDIDATE}")
-    message(FATAL_ERROR
-        "NativeAOT static library was not found. Expected '${OUTPUT_FILE}'"
-        " or compatible output '${CANDIDATE}'. Check the .NET publish log."
-    )
-endif()
+# NativeAOT's MSBuild targets normally place the archive under native/.
+# Keep the publish-root fallback for SDK/toolchain versions that flatten it.
+set(CANDIDATES
+    "${PUBLISH_DIR}/native/${NATIVE_LIBRARY_NAME}"
+    "${PUBLISH_DIR}/${NATIVE_LIBRARY_NAME}"
+)
 
-configure_file("${CANDIDATE}" "${OUTPUT_FILE}" COPYONLY)
-message(STATUS "Using NativeAOT archive: ${CANDIDATE}")
+foreach(candidate IN LISTS CANDIDATES)
+    if(EXISTS "${candidate}")
+        configure_file("${candidate}" "${OUTPUT_FILE}" COPYONLY)
+        message(STATUS "Using NativeAOT archive: ${candidate}")
+        return()
+    endif()
+endforeach()
+
+message(FATAL_ERROR
+    "NativeAOT static library was not found. Expected '${OUTPUT_FILE}' or one of: "
+    "${CANDIDATES}. Check the .NET publish log."
+)
