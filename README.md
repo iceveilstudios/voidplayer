@@ -168,7 +168,17 @@ void-player/
 │       └── build.yml
 ├── native/
 │   ├── void_engine.c
-│   └── void_engine.h
+│   ├── void_engine.h
+│   ├── void_lua.cpp
+│   ├── void_lua.h
+│   ├── void_player_main.cpp
+│   ├── void_ui.cpp
+│   └── void_ui.h
+├── lua/
+│   ├── main.lua
+│   └── README.md
+├── managed/
+│   └── Void.Managed/
 ├── packaging/
 │   └── linux/
 ├── void_player/
