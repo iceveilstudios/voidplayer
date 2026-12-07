@@ -16,6 +16,34 @@
 #undef STB_VORBIS_HEADER_ONLY
 #include "extras/stb_vorbis.c"
 
+static void ve_release_sound(ve_context* context)
+{
+    if (!context) {
+        return;
+    }
+
+    if (context->sound_ready) {
+        ma_sound_uninit(&context->sound);
+        context->sound_ready = MA_FALSE;
+    }
+
+    context->paused = MA_FALSE;
+    context->sample_rate = 0;
+    context->duration_ms = 0;
+}
+
+static uint64_t ve_seconds_to_ms(float seconds)
+{
+    if (seconds <= 0.0f) {
+        return 0;
+    }
+
+    const long double milliseconds = (long double)seconds * 1000.0L;
+    return milliseconds >= (long double)UINT64_MAX
+        ? UINT64_MAX
+        : (uint64_t)milliseconds;
+}
+
 struct ve_context {
     ma_engine engine;
     ma_sound sound;
@@ -86,10 +114,7 @@ void ve_destroy(ve_context* context)
         return;
     }
 
-    if (context->sound_ready) {
-        ma_sound_uninit(&context->sound);
-        context->sound_ready = MA_FALSE;
-    }
+    ve_release_sound(context);
 
     if (context->engine_ready) {
         ma_engine_uninit(&context->engine);
@@ -106,14 +131,7 @@ int ve_load(ve_context* context, const char* utf8_path)
         return 0;
     }
 
-    if (context->sound_ready) {
-        ma_sound_uninit(&context->sound);
-        context->sound_ready = MA_FALSE;
-    }
-
-    context->paused = MA_FALSE;
-    context->sample_rate = 0;
-    context->duration_ms = 0;
+    ve_release_sound(context);
 
     ma_result result = ma_sound_init_from_file(
         &context->engine,
@@ -147,10 +165,7 @@ int ve_load(ve_context* context, const char* utf8_path)
     float duration_seconds = 0.0f;
     if (ma_sound_get_length_in_seconds(&context->sound, &duration_seconds) == MA_SUCCESS &&
         duration_seconds > 0.0f) {
-        const long double duration_ms = (long double)duration_seconds * 1000.0L;
-        context->duration_ms = duration_ms >= (long double)UINT64_MAX
-            ? UINT64_MAX
-            : (uint64_t)duration_ms;
+        context->duration_ms = ve_seconds_to_ms(duration_seconds);
     }
 
     ma_sound_set_volume(&context->sound, context->volume);
@@ -236,7 +251,7 @@ uint64_t ve_get_position_ms(ve_context* context)
         return 0;
     }
 
-    return (uint64_t)(seconds * 1000.0f);
+    return ve_seconds_to_ms(seconds);
 }
 
 uint64_t ve_get_duration_ms(ve_context* context)
@@ -245,13 +260,7 @@ uint64_t ve_get_duration_ms(ve_context* context)
         return 0;
     }
 
-    float seconds = 0.0f;
-    if (ma_sound_get_length_in_seconds(&context->sound, &seconds) != MA_SUCCESS ||
-        seconds <= 0.0f) {
-        return 0;
-    }
-
-    return (uint64_t)(seconds * 1000.0f);
+    return context->duration_ms;
 }
 
 void ve_set_volume(ve_context* context, float volume)
