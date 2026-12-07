@@ -343,12 +343,7 @@ else()
         list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/${framework_file}")
     endforeach()
 
-    # Match the .NET 8 Unix NativeAOT target: link its bundled zlib archive
-    # when present and always include the platform zlib linker dependency.
-    if(EXISTS "${VOID_AOT_FRAMEWORK_DIR}/libz.a")
-        list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/libz.a")
-    endif()
-
+    # Match the .NET 8 Unix NativeAOT target's system-library list.
     list(APPEND VOID_AOT_SYSTEM_LIBRARIES dl z rt m)
 endif()
 
