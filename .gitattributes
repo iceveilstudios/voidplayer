@@ -1,2 +1,0 @@
-# Keep the native Lua application visible in GitHub's language statistics.
-lua/*.lua linguist-language=Lua linguist-detectable=true

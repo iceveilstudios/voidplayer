@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 
+# Keep every MSVC target (including FetchContent dependencies) on the static CRT.
+# CMP0091 must be enabled before project() initializes the C/C++ toolchains.
+cmake_policy(SET CMP0091 NEW)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+
 project(VOIDEngine LANGUAGES C CXX)
 
 include(FetchContent)
@@ -9,7 +15,6 @@ set(FETCHCONTENT_QUIET OFF)
 # SDL3 provides the cross-platform desktop window, renderer and native dialogs.
 # Build it statically so the Lua desktop runtime does not need SDL3.dll/libSDL3.so.
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-set(SDL_FORCE_STATIC_VCRT ON CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
@@ -24,6 +29,13 @@ FetchContent_Declare(
 )
 
 FetchContent_MakeAvailable(SDL3)
+
+# Do not rely on SDL's default CRT: it must match VOID's /MT executable.
+if(MSVC AND TARGET SDL3-static)
+    set_property(TARGET SDL3-static PROPERTY
+        MSVC_RUNTIME_LIBRARY "${CMAKE_MSVC_RUNTIME_LIBRARY}"
+    )
+endif()
 
 FetchContent_Declare(
     miniaudio
@@ -91,7 +103,8 @@ target_include_directories(void_lua PUBLIC "${LUA_SOURCE_DIR}")
 target_compile_features(void_lua PRIVATE c_std_99)
 
 if(WIN32)
-    target_compile_definitions(void_lua PRIVATE LUA_USE_WINDOWS)
+    # Lua detects Windows through _WIN32 in luaconf.h; defining LUA_USE_WINDOWS
+    # here duplicates Lua's own definition and triggers MSVC C4005.
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_definitions(void_lua PRIVATE LUA_USE_LINUX)
     target_link_libraries(void_lua PUBLIC m ${CMAKE_DL_LIBS})
@@ -182,6 +195,81 @@ else()
 endif()
 
 set(VOID_PERFORMANCE_PUBLISH_DIR "${CMAKE_BINARY_DIR}/void-performance/${VOID_PERFORMANCE_RID}")
+
+# NativeAOT's Static output is only the managed-code archive. The final native
+# executable must also link the framework objects/libraries used by NativeAOT.
+# Restore the AOT toolchain now so CMake can locate that exact runtime pack.
+if(WIN32 AND MSVC)
+    execute_process(
+        COMMAND "${DOTNET_EXECUTABLE}" restore
+            "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
+            --runtime "${VOID_PERFORMANCE_RID}"
+            -p:PublishAot=true
+        RESULT_VARIABLE VOID_AOT_RESTORE_RESULT
+    )
+    if(NOT VOID_AOT_RESTORE_RESULT EQUAL 0)
+        message(FATAL_ERROR "Could not restore the Windows NativeAOT toolchain.")
+    endif()
+
+    execute_process(
+        COMMAND "${DOTNET_EXECUTABLE}" nuget locals global-packages --list
+        OUTPUT_VARIABLE VOID_NUGET_LOCALS
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE VOID_NUGET_LOCALS_RESULT
+    )
+    if(NOT VOID_NUGET_LOCALS_RESULT EQUAL 0)
+        message(FATAL_ERROR "Could not locate the NuGet global package directory.")
+    endif()
+    string(REGEX REPLACE "^[^:]+:[ \\t]*" "" VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
+    string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
+
+    file(GLOB_RECURSE VOID_AOT_GC_CANDIDATES
+        "${VOID_NUGET_GLOBAL_PACKAGES}/runtime.win-x64.microsoft.dotnet.ilcompiler/*/Runtime.WorkstationGC.lib"
+    )
+    list(SORT VOID_AOT_GC_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
+
+    set(VOID_AOT_SDK_DIR "")
+    foreach(candidate IN LISTS VOID_AOT_GC_CANDIDATES)
+        get_filename_component(candidate_dir "${candidate}" DIRECTORY)
+        if(EXISTS "${candidate_dir}/System.Globalization.Native.Aot.lib"
+            AND EXISTS "${candidate_dir}/System.IO.Compression.Native.Aot.lib")
+            set(VOID_AOT_SDK_DIR "${candidate_dir}")
+            break()
+        endif()
+    endforeach()
+
+    if(VOID_AOT_SDK_DIR STREQUAL "")
+        message(FATAL_ERROR
+            "NativeAOT runtime libraries were not found in the restored "
+            "runtime.win-x64.microsoft.dotnet.ilcompiler package."
+        )
+    endif()
+
+    set(VOID_AOT_RUNTIME_FILES
+        dllmain.obj
+        bootstrapperdll.obj
+        Runtime.WorkstationGC.lib
+        eventpipe-disabled.lib
+        Runtime.VxsortDisabled.lib
+        standalonegc-disabled.lib
+        aotminipal.lib
+        zlibstatic.lib
+        brotlicommon.lib
+        brotlienc.lib
+        brotlidec.lib
+        zstd_static.lib
+        System.Globalization.Native.Aot.lib
+        System.IO.Compression.Native.Aot.lib
+    )
+    foreach(runtime_file IN LISTS VOID_AOT_RUNTIME_FILES)
+        if(NOT EXISTS "${VOID_AOT_SDK_DIR}/${runtime_file}")
+            message(FATAL_ERROR
+                "NativeAOT runtime dependency is missing: ${VOID_AOT_SDK_DIR}/${runtime_file}"
+            )
+        endif()
+        list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_SDK_DIR}/${runtime_file}")
+    endforeach()
+endif()
 set(VOID_PERFORMANCE_LIBRARY "${VOID_PERFORMANCE_PUBLISH_DIR}/${VOID_PERFORMANCE_LIBRARY_NAME}")
 file(GLOB VOID_PERFORMANCE_CS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/*.cs"
@@ -245,10 +333,13 @@ if(MSVC)
     target_compile_options(void_lua_runtime PRIVATE /W4)
     target_compile_options(void_ui_runtime PRIVATE /W4)
     target_compile_options(void-player PRIVATE /W4)
-    target_link_libraries(void-player PRIVATE
-        advapi32 bcrypt crypt32 dbghelp dnsapi iphlpapi ncrypt ole32 oleaut32
-        secur32 user32 version ws2_32
+    # Static NativeAOT requires its runtime archive, native shims, globalization
+    # and compression libraries, plus the initialization anchor.
+    target_link_libraries(void-player PRIVATE ${VOID_AOT_LINK_INPUTS}
+        advapi32 bcrypt crypt32 dbghelp dnsapi iphlpapi kernel32 mswsock ncrypt
+        normaliz ntdll ole32 oleaut32 secur32 Synchronization user32 version ws2_32
     )
+    target_link_options(void-player PRIVATE "/INCLUDE:NativeAOT_StaticInitialization")
 else()
     target_compile_options(void_lua_runtime PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(void_ui_runtime PRIVATE -Wall -Wextra -Wpedantic)
