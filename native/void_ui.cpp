@@ -1,8 +1,10 @@
 #include "void_ui.h"
 
 #include <SDL3/SDL.h>
+extern "C" {
 #include <lua.h>
 #include <lauxlib.h>
+}
 
 #include <algorithm>
 #include <mutex>

@@ -79,9 +79,9 @@ jobs:
 
       - name: Stage native Lua runtime
         run: |
-          mkdir -p dist-lua/lua
+          mkdir -p dist-lua
           cp build/native-engine/bin/Release/void-player dist-lua/
-          cp lua/main.lua lua/README.md dist-lua/lua/
+          cp -R lua dist-lua/
 
       - name: Upload native Lua runtime
         uses: actions/upload-artifact@v5

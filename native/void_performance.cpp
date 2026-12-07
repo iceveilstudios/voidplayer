@@ -1,8 +1,10 @@
 #include "void_performance.h"
 
 #include <cstddef>
+extern "C" {
 #include <lua.h>
 #include <lauxlib.h>
+}
 
 static_assert(sizeof(vp_snapshot) == 56, "C/C# performance snapshot size mismatch.");
 static_assert(offsetof(vp_snapshot, cpu_usage_percent) == 0);

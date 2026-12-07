@@ -2,9 +2,11 @@
 #include "void_ui.h"
 #include "void_performance.h"
 
+extern "C" {
 #include <lua.h>
 #include <lauxlib.h>
 #include <lualib.h>
+}
 
 #include <cstdio>
 #include <string_view>
@@ -97,8 +99,20 @@ int main(int argc, char** argv)
     } else {
         status = luaL_loadfile(state, script_path);
         if (status == LUA_OK && check_script) {
-            std::printf("Lua syntax OK: %s\n", script_path);
             lua_pop(state, 1);
+            status = luaL_dostring(
+                state,
+                "package.path = 'lua/?.lua;lua/?/init.lua;' .. package.path\\n"
+                "local modules = {\\n"
+                "  'void.app', 'void.artwork', 'void.dialogs', 'void.history',\\n"
+                "  'void.json', 'void.library', 'void.metadata', 'void.playlist',\\n"
+                "  'void.screen', 'void.settings', 'void.theme', 'void.util'\\n"
+                "}\\n"
+                "for _, name in ipairs(modules) do require(name) end\\n"
+            );
+            if (status == LUA_OK) {
+                std::printf("Lua script and modules OK: %s\\n", script_path);
+            }
         } else if (status == LUA_OK) {
             status = lua_pcall(state, 0, LUA_MULTRET, 0);
         }
