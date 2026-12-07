@@ -27,7 +27,7 @@ jobs:
             libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev libegl1-mesa-dev \
             libgles2-mesa-dev libdrm-dev libgbm-dev \
             libudev-dev libdbus-1-dev libibus-1.0-dev \
-            libpipewire-0.3-dev libdecor-0-dev clang zlib1g-dev
+            libpipewire-0.3-dev libdecor-0-dev clang zlib1g-dev libssl-dev
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
