@@ -13,7 +13,7 @@ typedef struct vp_snapshot {
  int32_t active_disk_operations;
  int64_t completed_disk_operations;
 } vp_snapshot;
-typedef int (*vp_task_callback)(void* context);
+/* Runs on a worker thread. Do not call vp_shutdown or access the Lua state from callbacks. */\ntypedef int (*vp_task_callback)(void* context);
 int vp_initialize(int cpu_workers,int disk_concurrency,int64_t cache_budget_bytes);
 void vp_shutdown(void);
 int vp_capture(vp_snapshot* output);

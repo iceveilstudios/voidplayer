@@ -80,25 +80,36 @@ public static unsafe class NativeExports
     [UnmanagedCallersOnly(EntryPoint = "vp_shutdown", CallConvs = new[] { typeof(CallConvCdecl) })]
     public static void Shutdown()
     {
-        lock (Sync)
+        try
         {
-            _shuttingDown = true;
-
-            while (_activeCalls > 0)
+            lock (Sync)
             {
-                Monitor.Wait(Sync);
-            }
+                _shuttingDown = true;
 
-            _performance = null;
-            _shuttingDown = false;
-            Monitor.PulseAll(Sync);
+                while (_activeCalls > 0)
+                {
+                    Monitor.Wait(Sync);
+                }
+
+                _performance = null;
+                _shuttingDown = false;
+                Monitor.PulseAll(Sync);
+            }
+        }
+        catch
+        {
+            lock (Sync)
+            {
+                _shuttingDown = false;
+                Monitor.PulseAll(Sync);
+            }
         }
     }
 
     [UnmanagedCallersOnly(EntryPoint = "vp_capture", CallConvs = new[] { typeof(CallConvCdecl) })]
     public static int Capture(NativePerformanceSnapshot* output)
     {
-        if (output is null)
+        if (output == null)
         {
             return -1;
         }
@@ -182,7 +193,7 @@ public static unsafe class NativeExports
     [UnmanagedCallersOnly(EntryPoint = "vp_run_cpu_task", CallConvs = new[] { typeof(CallConvCdecl) })]
     public static int RunCpuTask(delegate* unmanaged[Cdecl]<nint, int> callback, nint context)
     {
-        if (callback is null)
+        if (callback == null)
         {
             return -1;
         }
