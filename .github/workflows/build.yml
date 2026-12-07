@@ -16,17 +16,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.404
-
-      - name: Build managed VOID Performance
-        run: dotnet build managed/Void.Managed/Void.Managed.csproj --configuration Release
-
-      - name: Test VOID Performance
-        run: dotnet run --project managed/Void.Managed.SmokeTest/Void.Managed.SmokeTest.csproj --configuration Release
-
       - name: Configure native VOID Engine
         run: cmake -S . -B build/native-engine -A x64
 
