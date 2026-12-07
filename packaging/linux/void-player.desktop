@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=VOID PLAYER
+Comment=Offline desktop music player
+Exec=Void-Player %U
+Icon=void-player
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Player;
+StartupNotify=true
