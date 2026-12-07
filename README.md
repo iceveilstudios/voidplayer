@@ -190,7 +190,7 @@ Richer metadata display, visualizers, lyrics, global shortcuts and system-tray i
 
 ## Third-party components
 
-The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms. The new runtime embeds [Lua 5.4.9](https://www.lua.org/ftp/) from the official source archive, pinned by SHA-256 and distributed under the Lua license.
+The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms. The new runtime embeds [Lua 5.4.9](https://www.lua.org/ftp/) from the official source archive, pinned by SHA-256 and distributed under the Lua license. The desktop UI uses [SDL3](https://github.com/libsdl-org/SDL), pinned to release 3.4.22 and distributed under the zlib license.
 
 ## License
 
