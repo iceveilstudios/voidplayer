@@ -10,7 +10,7 @@ jobs:
   build-linux:
     name: Build Linux x86_64 AppImage
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Check out source
@@ -19,7 +19,15 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake git wget file libfuse2
+          sudo apt-get install -y \
+            build-essential cmake git wget file libfuse2 pkg-config \
+            libasound2-dev libpulse-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev \
+            libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev libegl1-mesa-dev \
+            libgles2-mesa-dev libdrm-dev libgbm-dev \
+            libudev-dev libdbus-1-dev libibus-1.0-dev \
+            libpipewire-0.3-dev libdecor-0-dev
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
@@ -40,8 +48,40 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 
-      - name: Compile native VOID Engine
+      - name: Compile native engine and Lua runtime
         run: cmake --build build/native-engine --config Release --parallel 2
+
+      - name: Smoke test Lua runtime
+        run: |
+          ./build/native-engine/bin/Release/void-player --version
+          ./build/native-engine/bin/Release/void-player --check-script lua/main.lua
+
+      - name: Verify native Lua runtime dependencies
+        run: |
+          runtime="build/native-engine/bin/Release/void-player"
+          ldd "$runtime" | tee lua-runtime-dependencies.txt
+          if grep -qi "SDL3" lua-runtime-dependencies.txt; then
+            echo "The Lua runtime unexpectedly depends on a shared SDL3 library."
+            exit 1
+          fi
+          if grep -q "not found" lua-runtime-dependencies.txt; then
+            echo "The Lua runtime has unresolved shared-library dependencies."
+            exit 1
+          fi
+
+      - name: Stage native Lua runtime
+        run: |
+          mkdir -p dist-lua/lua
+          cp build/native-engine/bin/Release/void-player dist-lua/
+          cp lua/main.lua lua/README.md dist-lua/lua/
+
+      - name: Upload native Lua runtime
+        uses: actions/upload-artifact@v5
+        with:
+          name: VOID-PLAYER-Lua-linux-x86_64
+          path: dist-lua/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Verify native library
         run: |

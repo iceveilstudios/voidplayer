@@ -5,7 +5,7 @@ A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 **Version:** 0.5.0  
 **Platforms:** Windows x64 and Linux x86_64  
 **Native engine:** C + C++ + miniaudio  
-**Interface and complementary features:** Python + PySide6  
+**Current interface:** Python + PySide6 (being migrated to Lua)  
 **Metadata and artwork:** Mutagen
 
 ## Current features
@@ -29,11 +29,19 @@ Music files stay on the user's device. Session and recent-track data are stored 
 
 When a track has no embedded artwork, VOID PLAYER uses its default red accent.
 
+## Lua desktop migration
+
+The new native desktop frontend is being built with embedded Lua 5.4 and SDL3. Lua owns the screen layout, playlist interactions, playback controls and application flow. A small C++ SDL3 bridge provides window creation, rendering, mouse input and native multi-file dialogs. SDL3 is pinned to release 3.4.22 and linked statically into the new executable.
+
+The first Lua screen includes a local audio file picker, playlist selection, play/pause, previous/next, seeking, volume, shuffle, repeat and a blue/red accent switch. The current rendering layer uses SDL's built-in debug bitmap font as a lightweight first pass; a dedicated production font and the remaining library features are follow-up work.
+
+The Python + PySide6 application remains the current packaged desktop version until the Lua frontend has feature parity and has been validated on Windows and Linux. Python files are intentionally preserved during this transition.
+
 ## Architecture
 
 The **VOID Engine** uses C for the miniaudio playback layer and C++ for the internal queue-navigation logic. The C layer handles audio output, decoding, seeking and playback state. The C++ layer handles next/previous selection, shuffle and repeat decisions.
 
-The Python layer remains responsible for the PySide6 interface, local history, session persistence and artwork/metadata processing. Python communicates with the native engine through the same small C API exposed by a DLL/shared library and loaded with ctypes. The C++ implementation stays behind that boundary, so the Python API and `ctypes` integration do not need C++ changes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
+The legacy Python layer remains responsible for the existing PySide6 interface, local history, session persistence and artwork/metadata processing while those features are migrated to Lua. Python communicates with the native engine through the same small C API exposed by a DLL/shared library and loaded with ctypes. The C++ implementation stays behind that boundary, so the Python API and `ctypes` integration do not need C++ changes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
 
 The native engine owns queue storage, while the C++ module decides queue navigation and shuffle/repeat behavior. When the native library is not present, Python keeps a compatibility fallback for those operations.
 
@@ -45,6 +53,19 @@ The native engine currently handles:
 - OGG/Vorbis
 
 Files outside that decoder set, including M4A, AAC, Opus and WMA, use the Qt Multimedia fallback for compatibility. Their availability depends on the operating-system backend and installed codecs.
+
+## Lua runtime (migration in progress)
+
+A native Lua runtime is being introduced alongside the existing desktop application. It embeds Lua 5.4.9 as a static library and links a static copy of the C/C++ audio engine into the `void-player` executable. Lua scripts access playback through the built-in `void` module.
+
+The current Python + PySide6 interface remains in place while its features are migrated. Python files are intentionally preserved for now; the Lua runtime is the new foundation, not yet the replacement desktop interface. The experimental C# CPU scheduler also remains available and is not part of the audio callback.
+
+Build the Lua runtime with the same CMake commands below. The executable is generated at:
+
+- Windows: `build/native-engine/bin/Release/void-player.exe`
+- Linux: `build/native-engine/bin/Release/void-player`
+
+Run it from the repository root to load `lua/main.lua`, or pass a Lua script path. Use `--version` to print the runtime version. The Windows and Linux workflows now compile the runtime and run a startup smoke test; the packaged desktop artifacts remain on the existing Python interface until the GUI migration is complete.
 
 ## Requirements
 
@@ -147,7 +168,17 @@ void-player/
 │       └── build.yml
 ├── native/
 │   ├── void_engine.c
-│   └── void_engine.h
+│   ├── void_engine.h
+│   ├── void_lua.cpp
+│   ├── void_lua.h
+│   ├── void_player_main.cpp
+│   ├── void_ui.cpp
+│   └── void_ui.h
+├── lua/
+│   ├── main.lua
+│   └── README.md
+├── managed/
+│   └── Void.Managed/
 ├── packaging/
 │   └── linux/
 ├── void_player/
@@ -169,7 +200,7 @@ Richer metadata display, visualizers, lyrics, global shortcuts and system-tray i
 
 ## Third-party components
 
-The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms.
+The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms. The new runtime embeds [Lua 5.4.9](https://www.lua.org/ftp/) from the official source archive, pinned by SHA-256 and distributed under the Lua license. The desktop UI uses [SDL3](https://github.com/libsdl-org/SDL), pinned to release 3.4.22 and distributed under the zlib license.
 
 ## License
 
