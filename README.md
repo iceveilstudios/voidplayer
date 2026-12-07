@@ -5,7 +5,7 @@ A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 **Version:** 0.5.0  
 **Platforms:** Windows x64 and Linux x86_64  
 **Native engine:** C + C++ + miniaudio  
-**Interface and complementary features:** Python + PySide6  
+**Current interface:** Python + PySide6 (being migrated to Lua)  
 **Metadata and artwork:** Mutagen
 
 ## Current features
@@ -29,11 +29,19 @@ Music files stay on the user's device. Session and recent-track data are stored 
 
 When a track has no embedded artwork, VOID PLAYER uses its default red accent.
 
+## Lua desktop migration
+
+The new native desktop frontend is being built with embedded Lua 5.4 and SDL3. Lua owns the screen layout, playlist interactions, playback controls and application flow. A small C++ SDL3 bridge provides window creation, rendering, mouse input and native multi-file dialogs. SDL3 is pinned to release 3.4.22 and linked statically into the new executable.
+
+The first Lua screen includes a local audio file picker, playlist selection, play/pause, previous/next, seeking, volume, shuffle, repeat and a blue/red accent switch. The current rendering layer uses SDL's built-in debug bitmap font as a lightweight first pass; a dedicated production font and the remaining library features are follow-up work.
+
+The Python + PySide6 application remains the current packaged desktop version until the Lua frontend has feature parity and has been validated on Windows and Linux. Python files are intentionally preserved during this transition.
+
 ## Architecture
 
 The **VOID Engine** uses C for the miniaudio playback layer and C++ for the internal queue-navigation logic. The C layer handles audio output, decoding, seeking and playback state. The C++ layer handles next/previous selection, shuffle and repeat decisions.
 
-The Python layer remains responsible for the PySide6 interface, local history, session persistence and artwork/metadata processing. Python communicates with the native engine through the same small C API exposed by a DLL/shared library and loaded with ctypes. The C++ implementation stays behind that boundary, so the Python API and `ctypes` integration do not need C++ changes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
+The legacy Python layer remains responsible for the existing PySide6 interface, local history, session persistence and artwork/metadata processing while those features are migrated to Lua. Python communicates with the native engine through the same small C API exposed by a DLL/shared library and loaded with ctypes. The C++ implementation stays behind that boundary, so the Python API and `ctypes` integration do not need C++ changes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
 
 The native engine owns queue storage, while the C++ module decides queue navigation and shuffle/repeat behavior. When the native library is not present, Python keeps a compatibility fallback for those operations.
 
