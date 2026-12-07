@@ -4,7 +4,6 @@ local library = require("void.library")
 local screen = require("void.screen")
 local theme_module = require("void.theme")
 local history = require("void.history")
-local settings = require("void.settings")
 
 local M = {}
 
