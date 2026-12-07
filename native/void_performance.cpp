@@ -6,7 +6,7 @@ extern "C" {
 #include <lauxlib.h>
 }
 
-static_assert(sizeof(vp_snapshot) == 56, "C/C# performance snapshot size mismatch.");
+static_assert(sizeof(vp_snapshot) == 56, "C/C++ performance snapshot size mismatch.");
 static_assert(offsetof(vp_snapshot, cpu_usage_percent) == 0);
 static_assert(offsetof(vp_snapshot, working_set_bytes) == 8);
 static_assert(offsetof(vp_snapshot, managed_heap_bytes) == 16);
@@ -31,7 +31,7 @@ int snapshot(lua_State* s) {
 }
 int reserve_memory(lua_State* s){lua_Integer n=luaL_checkinteger(s,1);lua_pushboolean(s,n>=0&&vp_try_reserve_memory(n)==1);return 1;}
 int release_memory(lua_State* s){lua_Integer n=luaL_checkinteger(s,1);int rc=vp_release_memory(n);lua_pushboolean(s,rc==0);if(rc){lua_pushfstring(s,"VOID Performance release failed (%d)",rc);return 2;}return 1;}
-int version(lua_State* s){lua_pushliteral(s,"1.0.0-native");return 1;}
+int version(lua_State* s){lua_pushliteral(s,"1.0.0-native-fallback");return 1;}
 const luaL_Reg funcs[]={{"snapshot",snapshot},{"try_reserve_memory",reserve_memory},{"release_memory",release_memory},{"version",version},{nullptr,nullptr}};
 int open_module(lua_State* s){luaL_newlib(s,funcs);return 1;}
 }
