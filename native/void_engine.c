@@ -21,6 +21,8 @@ struct ve_context {
     ma_bool32 engine_ready;
     ma_bool32 sound_ready;
     ma_bool32 paused;
+    ma_uint32 sample_rate;
+    uint64_t duration_ms;
     float volume;
     char last_error[256];
 
@@ -109,6 +111,8 @@ int ve_load(ve_context* context, const char* utf8_path)
     }
 
     context->paused = MA_FALSE;
+    context->sample_rate = 0;
+    context->duration_ms = 0;
 
     ma_result result = ma_sound_init_from_file(
         &context->engine,
@@ -125,6 +129,29 @@ int ve_load(ve_context* context, const char* utf8_path)
     }
 
     context->sound_ready = MA_TRUE;
+
+    ma_format format;
+    ma_uint32 channels = 0;
+    ma_channel channel_map[MA_MAX_CHANNELS];
+    if (ma_sound_get_data_format(
+            &context->sound,
+            &format,
+            &channels,
+            &context->sample_rate,
+            channel_map,
+            MA_MAX_CHANNELS) != MA_SUCCESS) {
+        context->sample_rate = 0;
+    }
+
+    float duration_seconds = 0.0f;
+    if (ma_sound_get_length_in_seconds(&context->sound, &duration_seconds) == MA_SUCCESS &&
+        duration_seconds > 0.0f) {
+        const long double duration_ms = (long double)duration_seconds * 1000.0L;
+        context->duration_ms = duration_ms >= (long double)UINT64_MAX
+            ? UINT64_MAX
+            : (uint64_t)duration_ms;
+    }
+
     ma_sound_set_volume(&context->sound, context->volume);
     ve_set_error(context, NULL, MA_SUCCESS);
     return 1;
@@ -179,31 +206,19 @@ void ve_set_position_ms(ve_context* context, uint64_t position_ms)
         return;
     }
 
-    float duration = 0.0f;
-    if (ma_sound_get_length_in_seconds(&context->sound, &duration) == MA_SUCCESS) {
-        const uint64_t max_position = (uint64_t)(duration * 1000.0f);
-        if (position_ms > max_position) {
-            position_ms = max_position;
-        }
+    if (context->duration_ms > 0 && position_ms > context->duration_ms) {
+        position_ms = context->duration_ms;
     }
 
-    const double target_seconds = (double)position_ms / 1000.0;
-    ma_format format;
-    ma_uint32 channels = 0;
-    ma_uint32 sample_rate = 0;
-    ma_channel channel_map[MA_MAX_CHANNELS];
-    if (ma_sound_get_data_format(
-            &context->sound,
-            &format,
-            &channels,
-            &sample_rate,
-            channel_map,
-            MA_MAX_CHANNELS) != MA_SUCCESS ||
-        sample_rate == 0) {
+    if (context->sample_rate == 0) {
         return;
     }
 
-    const ma_uint64 target_frames = (ma_uint64)(target_seconds * (double)sample_rate);
+    const long double target_frames_value =
+        ((long double)position_ms * (long double)context->sample_rate) / 1000.0L;
+    const ma_uint64 target_frames = target_frames_value >= (long double)UINT64_MAX
+        ? UINT64_MAX
+        : (ma_uint64)target_frames_value;
 
     ma_sound_seek_to_pcm_frame(&context->sound, target_frames);
 }
