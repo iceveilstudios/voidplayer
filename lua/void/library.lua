@@ -4,6 +4,8 @@ local history = require("void.history")
 local M = {}
 
 function M.new(player)
+    player:set_shuffle(false)
+    player:set_repeat(false)
     return {
         player = player, tracks = {}, current = 0,
         status = "READY WHEN YOU ARE", position = 0, duration = 0,
@@ -49,6 +51,8 @@ function M.add(state, files)
 end
 
 function M.next(state, ended)
+    if #state.tracks == 0 or state.current == 0 then return end
+
     local index
     if ended and state.repeat_mode == 1 then
         index = state.current - 1
@@ -56,7 +60,7 @@ function M.next(state, ended)
         index = state.player:queue_next(false)
     elseif state.current < #state.tracks then
         index = state.current
-    elseif state.repeat_mode == 2 and #state.tracks > 0 then
+    elseif state.repeat_mode == 2 then
         index = 0
     else
         index = -1
@@ -67,6 +71,7 @@ function M.next(state, ended)
     elseif ended then
         state.player:stop()
         state.current = 0
+        state.position, state.duration = 0, 0
         state.status = "PLAYBACK FINISHED"
     end
 end
