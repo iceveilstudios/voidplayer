@@ -1,9 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 
-# Keep every MSVC target (including FetchContent dependencies) on the static CRT.
+# NativeAOT's .NET 8 helper libraries use the release UCRT.
+# Keep all MSVC targets, including SDL3, on the matching dynamic CRT (/MD).
 # CMP0091 must be enabled before project() initializes the C/C++ toolchains.
 cmake_policy(SET CMP0091 NEW)
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
 
 project(VOIDEngine LANGUAGES C CXX)
@@ -30,7 +31,7 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(SDL3)
 
-# Do not rely on SDL's default CRT: it must match VOID's /MT executable.
+# Keep SDL3 on the same CRT as the NativeAOT runtime and VOID executable.
 if(MSVC AND TARGET SDL3-static)
     set_property(TARGET SDL3-static PROPERTY
         MSVC_RUNTIME_LIBRARY "${CMAKE_MSVC_RUNTIME_LIBRARY}"
@@ -129,7 +130,7 @@ function(configure_void_engine target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4)
         set_property(TARGET ${target} PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"
         )
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
@@ -177,7 +178,8 @@ target_compile_features(void_ui_runtime PRIVATE cxx_std_17)
 target_link_libraries(void_ui_runtime PUBLIC void_lua SDL3::SDL3-static)
 
 # Build the C# subsystem as an experimental NativeAOT static library.
-# NativeAOT static libraries are less-supported than shared NativeAOT libraries.
+# NativeAOT static libraries require explicit framework/runtime inputs when
+# linked into a regular C/C++ executable.
 find_program(DOTNET_EXECUTABLE dotnet REQUIRED)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -185,6 +187,9 @@ if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
 endif()
 
 if(WIN32)
+    if(NOT MSVC)
+        message(FATAL_ERROR "Windows NativeAOT integration currently requires the MSVC toolchain.")
+    endif()
     set(VOID_PERFORMANCE_RID "win-x64")
     set(VOID_PERFORMANCE_LIBRARY_NAME "VoidPerformance.lib")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -196,81 +201,182 @@ endif()
 
 set(VOID_PERFORMANCE_PUBLISH_DIR "${CMAKE_BINARY_DIR}/void-performance/${VOID_PERFORMANCE_RID}")
 
-# NativeAOT's Static output is only the managed-code archive. The final native
-# executable must also link the framework objects/libraries used by NativeAOT.
-# Restore the AOT toolchain now so CMake can locate that exact runtime pack.
-if(WIN32 AND MSVC)
-    execute_process(
-        COMMAND "${DOTNET_EXECUTABLE}" restore
-            "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
-            --runtime "${VOID_PERFORMANCE_RID}"
-            -p:PublishAot=true
-        RESULT_VARIABLE VOID_AOT_RESTORE_RESULT
-    )
-    if(NOT VOID_AOT_RESTORE_RESULT EQUAL 0)
-        message(FATAL_ERROR "Could not restore the Windows NativeAOT toolchain.")
-    endif()
+# Restore the exact RID-specific NativeAOT package during configuration.
+execute_process(
+    COMMAND "${DOTNET_EXECUTABLE}" restore
+        "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
+        --runtime "${VOID_PERFORMANCE_RID}"
+        -p:PublishAot=true
+    RESULT_VARIABLE VOID_AOT_RESTORE_RESULT
+)
+if(NOT VOID_AOT_RESTORE_RESULT EQUAL 0)
+    message(FATAL_ERROR "Could not restore the ${VOID_PERFORMANCE_RID} NativeAOT toolchain.")
+endif()
 
-    execute_process(
-        COMMAND "${DOTNET_EXECUTABLE}" nuget locals global-packages --list
-        OUTPUT_VARIABLE VOID_NUGET_LOCALS
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        RESULT_VARIABLE VOID_NUGET_LOCALS_RESULT
-    )
-    if(NOT VOID_NUGET_LOCALS_RESULT EQUAL 0)
-        message(FATAL_ERROR "Could not locate the NuGet global package directory.")
-    endif()
-    string(REGEX REPLACE "^[^:]+: *" "" VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
-    string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
+execute_process(
+    COMMAND "${DOTNET_EXECUTABLE}" nuget locals global-packages --list
+    OUTPUT_VARIABLE VOID_NUGET_LOCALS
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE VOID_NUGET_LOCALS_RESULT
+)
+if(NOT VOID_NUGET_LOCALS_RESULT EQUAL 0)
+    message(FATAL_ERROR "Could not locate the NuGet global package directory.")
+endif()
+string(REGEX REPLACE "^[^:]+: *" "" VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
+string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
 
-    # .NET 8 stores the Windows NativeAOT linker inputs under:
-    # <NuGet global packages>/runtime.win-x64.microsoft.dotnet.ilcompiler/<version>/sdk
-    # They are not located at the package root.
-    file(GLOB VOID_AOT_SDK_CANDIDATES LIST_DIRECTORIES true
-        "${VOID_NUGET_GLOBAL_PACKAGES}/runtime.win-x64.microsoft.dotnet.ilcompiler/*/sdk"
-    )
-    list(SORT VOID_AOT_SDK_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
+set(VOID_AOT_PACKAGE_NAME "runtime.${VOID_PERFORMANCE_RID}.microsoft.dotnet.ilcompiler")
+file(GLOB VOID_AOT_PACKAGE_CANDIDATES LIST_DIRECTORIES true
+    "${VOID_NUGET_GLOBAL_PACKAGES}/${VOID_AOT_PACKAGE_NAME}/*"
+)
+list(SORT VOID_AOT_PACKAGE_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
 
-    set(VOID_AOT_SDK_DIR "")
-    foreach(candidate_dir IN LISTS VOID_AOT_SDK_CANDIDATES)
-        if(EXISTS "${candidate_dir}/bootstrapperdll.obj"
-            AND EXISTS "${candidate_dir}/Runtime.WorkstationGC.lib"
-            AND EXISTS "${candidate_dir}/eventpipe-disabled.lib"
-            AND EXISTS "${candidate_dir}/Runtime.VxsortEnabled.lib"
-            AND EXISTS "${candidate_dir}/System.Globalization.Native.Aot.lib"
-            AND EXISTS "${candidate_dir}/System.IO.Compression.Native.Aot.lib")
-            set(VOID_AOT_SDK_DIR "${candidate_dir}")
+set(VOID_AOT_SDK_DIR "")
+set(VOID_AOT_FRAMEWORK_DIR "")
+set(VOID_AOT_LINK_INPUTS "")
+set(VOID_AOT_SYSTEM_LIBRARIES "")
+
+if(WIN32)
+    set(VOID_AOT_REQUIRED_FILES
+        bootstrapperdll.obj
+        Runtime.WorkstationGC.lib
+        eventpipe-disabled.lib
+        System.Globalization.Native.Aot.lib
+        System.IO.Compression.Native.Aot.lib
+    )
+
+    foreach(package_dir IN LISTS VOID_AOT_PACKAGE_CANDIDATES)
+        set(candidate_sdk_dir "${package_dir}/sdk")
+        set(candidate_valid TRUE)
+
+        foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_FILES)
+            if(NOT EXISTS "${candidate_sdk_dir}/${runtime_file}")
+                set(candidate_valid FALSE)
+                break()
+            endif()
+        endforeach()
+
+        if(candidate_valid AND
+            (EXISTS "${candidate_sdk_dir}/Runtime.VxsortEnabled.lib" OR
+             EXISTS "${candidate_sdk_dir}/Runtime.VxsortDisabled.lib"))
+            set(VOID_AOT_SDK_DIR "${candidate_sdk_dir}")
             break()
         endif()
     endforeach()
 
     if(VOID_AOT_SDK_DIR STREQUAL "")
         message(FATAL_ERROR
-            "NativeAOT SDK libraries were not found. Expected the .NET 8 toolchain "
-            "under '${VOID_NUGET_GLOBAL_PACKAGES}/runtime.win-x64.microsoft.dotnet.ilcompiler/<version>/sdk'."
+            "Windows NativeAOT linker inputs were not found in "
+            "'${VOID_NUGET_GLOBAL_PACKAGES}/${VOID_AOT_PACKAGE_NAME}/<version>/sdk'."
         )
     endif()
 
-    message(STATUS "Using NativeAOT SDK: ${VOID_AOT_SDK_DIR}")
-
-    # Match the native inputs used by the .NET 8 NativeAOT Windows target.
     set(VOID_AOT_RUNTIME_FILES
         bootstrapperdll.obj
         Runtime.WorkstationGC.lib
         eventpipe-disabled.lib
-        Runtime.VxsortEnabled.lib
         System.Globalization.Native.Aot.lib
         System.IO.Compression.Native.Aot.lib
     )
+    if(EXISTS "${VOID_AOT_SDK_DIR}/Runtime.VxsortEnabled.lib")
+        list(APPEND VOID_AOT_RUNTIME_FILES Runtime.VxsortEnabled.lib)
+    else()
+        list(APPEND VOID_AOT_RUNTIME_FILES Runtime.VxsortDisabled.lib)
+    endif()
+
     foreach(runtime_file IN LISTS VOID_AOT_RUNTIME_FILES)
-        if(NOT EXISTS "${VOID_AOT_SDK_DIR}/${runtime_file}")
-            message(FATAL_ERROR
-                "NativeAOT runtime dependency is missing: ${VOID_AOT_SDK_DIR}/${runtime_file}"
-            )
-        endif()
         list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_SDK_DIR}/${runtime_file}")
     endforeach()
+else()
+    # .NET 8 stores the Unix runtime objects in sdk/ and framework shims
+    # in framework/, both under the RID-specific ILCompiler package.
+    set(VOID_AOT_REQUIRED_SDK_FILES
+        libbootstrapperdll.o
+        libRuntime.WorkstationGC.a
+        libeventpipe-disabled.a
+        libstdc++compat.a
+    )
+    set(VOID_AOT_REQUIRED_FRAMEWORK_FILES
+        libSystem.Native.a
+        libSystem.Globalization.Native.a
+        libSystem.IO.Compression.Native.a
+        libSystem.Net.Security.Native.a
+        libSystem.Security.Cryptography.Native.OpenSsl.a
+    )
+
+    foreach(package_dir IN LISTS VOID_AOT_PACKAGE_CANDIDATES)
+        set(candidate_sdk_dir "${package_dir}/sdk")
+        set(candidate_framework_dir "${package_dir}/framework")
+        set(candidate_valid TRUE)
+
+        foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_SDK_FILES)
+            if(NOT EXISTS "${candidate_sdk_dir}/${runtime_file}")
+                set(candidate_valid FALSE)
+                break()
+            endif()
+        endforeach()
+
+        if(candidate_valid)
+            foreach(framework_file IN LISTS VOID_AOT_REQUIRED_FRAMEWORK_FILES)
+                if(NOT EXISTS "${candidate_framework_dir}/${framework_file}")
+                    set(candidate_valid FALSE)
+                    break()
+                endif()
+            endforeach()
+        endif()
+
+        if(candidate_valid)
+            set(VOID_AOT_SDK_DIR "${candidate_sdk_dir}")
+            set(VOID_AOT_FRAMEWORK_DIR "${candidate_framework_dir}")
+            break()
+        endif()
+    endforeach()
+
+    if(VOID_AOT_SDK_DIR STREQUAL "")
+        message(FATAL_ERROR
+            "Linux NativeAOT linker inputs were not found. Expected sdk/ and framework/ "
+            "inside '${VOID_NUGET_GLOBAL_PACKAGES}/${VOID_AOT_PACKAGE_NAME}/<version>'."
+        )
+    endif()
+
+    foreach(runtime_file IN LISTS VOID_AOT_REQUIRED_SDK_FILES)
+        list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_SDK_DIR}/${runtime_file}")
+    endforeach()
+
+    foreach(framework_file IN LISTS VOID_AOT_REQUIRED_FRAMEWORK_FILES)
+        list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/${framework_file}")
+    endforeach()
+
+    # Add optional static compression libraries in dependency order.
+    if(EXISTS "${VOID_AOT_FRAMEWORK_DIR}/libz.a")
+        list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/libz.a")
+    else()
+        list(APPEND VOID_AOT_SYSTEM_LIBRARIES z)
+    endif()
+
+    foreach(optional_library IN ITEMS
+        libbrotlienc.a
+        libbrotlidec.a
+        libbrotlicommon.a
+        libzstd.a
+    )
+        if(EXISTS "${VOID_AOT_FRAMEWORK_DIR}/${optional_library}")
+            list(APPEND VOID_AOT_LINK_INPUTS "${VOID_AOT_FRAMEWORK_DIR}/${optional_library}")
+        endif()
+    endforeach()
+
+    if(EXISTS "${VOID_AOT_SDK_DIR}/nonportable.txt")
+        list(APPEND VOID_AOT_SYSTEM_LIBRARIES ssl crypto)
+    endif()
+
+    list(APPEND VOID_AOT_SYSTEM_LIBRARIES dl rt m stdc++ gcc_s)
 endif()
+
+message(STATUS "Using NativeAOT SDK: ${VOID_AOT_SDK_DIR}")
+if(NOT VOID_AOT_FRAMEWORK_DIR STREQUAL "")
+    message(STATUS "Using NativeAOT framework libraries: ${VOID_AOT_FRAMEWORK_DIR}")
+endif()
+
 set(VOID_PERFORMANCE_LIBRARY "${VOID_PERFORMANCE_PUBLISH_DIR}/${VOID_PERFORMANCE_LIBRARY_NAME}")
 file(GLOB VOID_PERFORMANCE_CS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/*.cs"
@@ -328,17 +434,16 @@ set_target_properties(void-player PROPERTIES
 if(MSVC)
     foreach(target void_lua void_lua_runtime void_ui_runtime void-player)
         set_property(TARGET ${target} PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"
         )
     endforeach()
     target_compile_options(void_lua_runtime PRIVATE /W4)
     target_compile_options(void_ui_runtime PRIVATE /W4)
     target_compile_options(void-player PRIVATE /W4)
-    # Static NativeAOT requires its runtime archive, native shims, globalization
-    # and compression libraries, plus the initialization anchor.
+    # Match NativeAOT's release CRT and retain its static initialization entry.
     target_link_libraries(void-player PRIVATE ${VOID_AOT_LINK_INPUTS}
-        advapi32 bcrypt crypt32 dbghelp dnsapi iphlpapi kernel32 mswsock ncrypt
-        normaliz ntdll ole32 oleaut32 secur32 Synchronization user32 version ws2_32
+        advapi32 bcrypt crypt32 iphlpapi kernel32 mswsock ncrypt
+        normaliz ntdll ole32 oleaut32 secur32 user32 version ws2_32
     )
     target_link_options(void-player PRIVATE
         "/INCLUDE:NativeAOT_StaticInitialization"
@@ -349,6 +454,13 @@ if(MSVC)
 else()
     target_compile_options(void_lua_runtime PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(void_ui_runtime PRIVATE -Wall -Wextra -Wpedantic)
-    target_link_libraries(void-player PRIVATE pthread dl m rt z stdc++ gcc_s)
+    target_link_libraries(void-player PRIVATE
+        Threads::Threads
+        ${VOID_AOT_LINK_INPUTS}
+        ${VOID_AOT_SYSTEM_LIBRARIES}
+    )
+    target_link_options(void-player PRIVATE
+        "-Wl,--require-defined,NativeAOT_StaticInitialization"
+    )
     target_compile_options(void-player PRIVATE -Wall -Wextra -Wpedantic)
 endif()
