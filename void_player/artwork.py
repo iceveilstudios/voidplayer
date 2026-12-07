@@ -45,12 +45,13 @@ def _load_track_artwork_cached(file_path: str, _modified_ns: int) -> tuple[QPixm
         if image.isNull():
             return None, None
 
-        image = image.scaled(
-            512,
-            512,
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
+        if image.width() > 512 or image.height() > 512:
+            image = image.scaled(
+                512,
+                512,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
         pixmap = QPixmap.fromImage(image)
         sample = image.scaled(
             1,

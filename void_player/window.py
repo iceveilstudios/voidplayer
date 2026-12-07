@@ -56,6 +56,8 @@ class MainWindow(QMainWindow):
         self._cover_glow = None
         self._settings = QSettings("Iceveil Studios", "VOID Player")
         self.theme_name = self._settings.value("theme", "dark-blue", type=str)
+        if self.theme_name not in {"dark-blue", "dark-red", "light-blue", "light-red"}:
+            self.theme_name = "dark-blue"
         self.accent_color = QColor("#315fbd")
         self._base_accent = QColor(self.accent_color)
 
