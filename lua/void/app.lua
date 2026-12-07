@@ -24,6 +24,8 @@ function M.run()
     settings.apply(state, settings.load())
     if saved then settings.apply(state, saved) end
     local theme = theme_module.new(state.theme_name or "dark-blue")
+    player:set_volume(state.volume)
+    player:set_shuffle(state.shuffle)
 
     if saved then
         state.tracks = saved.tracks
@@ -32,6 +34,7 @@ function M.run()
         state.repeat_mode = saved.repeat_mode
         for _, path in ipairs(state.tracks) do player:queue_add(path) end
         player:set_shuffle(state.shuffle)
+        player:set_volume(state.volume)
         if state.current > 0 then library.load(state, state.current, false) end
         state.status = "SESSION RESTORED"
     end
