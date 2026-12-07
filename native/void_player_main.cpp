@@ -1,5 +1,6 @@
 #include "void_lua.h"
 #include "void_ui.h"
+#include "void_performance.h"
 
 #include <lua.h>
 #include <lauxlib.h>
@@ -27,6 +28,11 @@ int main(int argc, char** argv)
         ? (argc > 2 ? argv[2] : "lua/main.lua")
         : (argc > 1 && !check_runtime ? argv[1] : "lua/main.lua");
 
+    if (vp_initialize(0, 2, 64LL * 1024 * 1024) != 0) {
+        std::fprintf(stderr, "VOID Player: could not initialize VOID Performance.\\n");
+        return 1;
+    }
+
     lua_State* state = luaL_newstate();
     if (!state) {
         std::fprintf(stderr, "VOID Player: could not create Lua state.\n");
@@ -36,6 +42,7 @@ int main(int argc, char** argv)
     luaL_openlibs(state);
     void_lua_register(state);
     void_ui_register(state);
+    void_performance_register(state);
 
     int status = LUA_OK;
     if (check_runtime) {
@@ -43,10 +50,16 @@ int main(int argc, char** argv)
             state,
             "local audio = require('void')\n"
             "local ui = require('ui')\n"
+            "local performance = require('performance')\n"
             "assert(type(audio.create_player) == 'function')\n"
             "assert(audio.version() == '0.1.0')\n"
             "assert(type(ui.open) == 'function')\n"
             "assert(ui.version() == 'SDL3')\n"
+            "assert(performance.version() == '1.0.0-native')\n"
+            "local metrics = assert(performance.snapshot())\n"
+            "assert(type(metrics.working_set_bytes) == 'number')\n"
+            "assert(performance.try_reserve_memory(64))\n"
+            "assert(performance.release_memory(64))\n"
             "print('Lua runtime modules OK')"
         );
     } else {
@@ -69,5 +82,6 @@ int main(int argc, char** argv)
     }
 
     lua_close(state);
+    vp_shutdown();
     return status == LUA_OK ? 0 : 1;
 }
