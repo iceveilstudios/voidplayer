@@ -4,12 +4,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(_WIN32)
+#if defined(_WIN32) && defined(VOID_ENGINE_SHARED)
     #if defined(VOID_ENGINE_BUILD)
         #define VOID_ENGINE_API __declspec(dllexport)
     #else
         #define VOID_ENGINE_API __declspec(dllimport)
     #endif
+#elif defined(_WIN32)
+    #define VOID_ENGINE_API
 #else
     #define VOID_ENGINE_API __attribute__((visibility("default")))
 #endif
