@@ -1,18 +1,18 @@
 # VOID Player Lua Runtime
 
-The Lua migration starts with an embedded Lua 5.4 runtime and a native bridge to the existing C/C++ audio engine.
+The Lua desktop application is being built as the replacement frontend for the original Python + PySide6 application.
 
 ## Current status
 
-- Lua is embedded into the native executable.
-- The Lua standard libraries are opened by the host.
-- The built-in `void` module exposes the native playback and queue API.
-- Lua scripts are loaded by `void-player`.
-- The existing Python application remains untouched while the interface is migrated in stages.
+- Lua 5.4.9 is embedded and linked statically.
+- The built-in `void` module exposes the C/C++ audio engine.
+- The built-in `ui` module exposes the SDL3 window, renderer, mouse input and native file picker.
+- `lua/main.lua` now contains the first interactive desktop player screen.
+- The old Python application remains intact until the Lua version reaches feature parity.
 
 ## Build
 
-The root CMake project downloads the pinned Lua 5.4.9 source archive, verifies its SHA-256 checksum and compiles Lua as a static library.
+The root CMake project downloads Lua 5.4.9 and SDL3 release 3.4.22, then builds both as static libraries.
 
 From the repository root:
 
@@ -21,7 +21,7 @@ cmake -S . -B build/native-engine -DCMAKE_BUILD_TYPE=Release
 cmake --build build/native-engine --config Release --parallel 2
 ```
 
-Run the runtime:
+Run the desktop player:
 
 ```bash
 ./build/native-engine/bin/Release/void-player
@@ -29,11 +29,18 @@ Run the runtime:
 
 On Windows, run `build/native-engine/bin/Release/void-player.exe`.
 
-Use `--version` to print the runtime version or pass a Lua file path to execute another script.
+Check the executable version and Lua syntax without opening a window:
 
-## Built-in module
+```bash
+./build/native-engine/bin/Release/void-player --version
+./build/native-engine/bin/Release/void-player --check-script lua/main.lua
+```
 
-Lua scripts can load the `void` module:
+## Lua modules
+
+### `void`
+
+The audio module creates native player objects:
 
 ```lua
 local void = require("void")
@@ -48,6 +55,26 @@ player:load("music/example.ogg")
 player:play()
 ```
 
-The player object exposes playback state, seeking, volume, queue navigation, shuffle and repeat.
+Player objects expose playback state, seeking, volume, queue navigation, shuffle and repeat.
 
-The UI toolkit, metadata, artwork and persistent session modules are not migrated yet. They will be implemented or integrated in later steps.
+### `ui`
+
+The UI module wraps SDL3 and is intended to be called from the Lua application loop:
+
+- `ui.open(title, width, height)`
+- `ui.poll()`
+- `ui.mouse()`
+- `ui.size()`
+- `ui.begin_frame(r, g, b)`
+- `ui.rect(x, y, width, height, r, g, b, a)`
+- `ui.text(x, y, text, scale, r, g, b, a)`
+- `ui.present()`
+- `ui.open_files()`
+- `ui.take_files()`
+- `ui.close()`
+
+The first renderer pass uses SDL3's small built-in bitmap debug font. It is deliberately a temporary lightweight renderer; a dedicated scalable font and richer artwork rendering will be added in a later pass.
+
+## Migration still in progress
+
+The Lua frontend currently covers basic local playback and queue interaction. Session persistence, recent history, metadata extraction, embedded artwork, filtering/search, and final packaging are not migrated yet. The existing Python frontend and its dependencies must not be removed until those features are implemented and tested on both Windows and Linux.
