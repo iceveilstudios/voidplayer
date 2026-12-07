@@ -15,15 +15,26 @@ function M.themes()
     return themes
 end
 
+function M.load()
+    return history.load_settings()
+end
+
 function M.apply(state, saved)
     if type(saved) ~= "table" then return end
     state.theme_name = M.normalize(saved.theme)
     state.shuffle = saved.shuffle == true
     state.repeat_mode = math.max(0, math.min(2, tonumber(saved.repeat_mode) or 0))
+    state.volume = math.max(0, math.min(1, tonumber(saved.volume) or 0.70))
 end
 
 function M.save(state)
-    return history.save_session(state)
+    history.save_session(state)
+    return history.save_settings({
+        theme = M.normalize(state.theme_name),
+        volume = math.max(0, math.min(1, tonumber(state.volume) or 0.70)),
+        shuffle = state.shuffle == true,
+        repeat_mode = math.max(0, math.min(2, tonumber(state.repeat_mode) or 0))
+    })
 end
 
 return M
