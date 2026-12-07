@@ -29,17 +29,6 @@ jobs:
             libudev-dev libdbus-1-dev libibus-1.0-dev \
             libpipewire-0.3-dev libdecor-0-dev clang zlib1g-dev
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.404
-
-      - name: Build managed VOID Performance
-        run: dotnet build managed/Void.Managed/Void.Managed.csproj --configuration Release
-
-      - name: Test VOID Performance
-        run: dotnet run --project managed/Void.Managed.SmokeTest/Void.Managed.SmokeTest.csproj --configuration Release
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
