@@ -215,16 +215,38 @@ if(NOT VOID_AOT_RESTORE_RESULT EQUAL 0)
 endif()
 
 execute_process(
-    COMMAND "${DOTNET_EXECUTABLE}" nuget locals global-packages --list
+    COMMAND "${DOTNET_EXECUTABLE}" nuget locals global-packages --list --force-english-output
     OUTPUT_VARIABLE VOID_NUGET_LOCALS
     OUTPUT_STRIP_TRAILING_WHITESPACE
     RESULT_VARIABLE VOID_NUGET_LOCALS_RESULT
 )
 if(NOT VOID_NUGET_LOCALS_RESULT EQUAL 0)
-    message(FATAL_ERROR "Could not locate the NuGet global package directory.")
+    message(FATAL_ERROR
+        "Could not locate the NuGet global package directory. "
+        "dotnet nuget locals returned: ${VOID_NUGET_LOCALS}"
+    )
 endif()
-string(REGEX REPLACE "^[^:]+: *" "" VOID_NUGET_GLOBAL_PACKAGES "${VOID_NUGET_LOCALS}")
+
+# Parse only the label separator. A regex that consumes a drive-letter colon
+# can accidentally turn a Windows path such as C:\Users into \Users.
+string(FIND "${VOID_NUGET_LOCALS}" ":" VOID_NUGET_LABEL_SEPARATOR)
+if(VOID_NUGET_LABEL_SEPARATOR LESS 0)
+    message(FATAL_ERROR
+        "Unexpected output from 'dotnet nuget locals': ${VOID_NUGET_LOCALS}"
+    )
+endif()
+math(EXPR VOID_NUGET_PATH_START "${VOID_NUGET_LABEL_SEPARATOR} + 1")
+string(SUBSTRING "${VOID_NUGET_LOCALS}" ${VOID_NUGET_PATH_START} -1
+    VOID_NUGET_GLOBAL_PACKAGES)
 string(STRIP "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
+file(TO_CMAKE_PATH "${VOID_NUGET_GLOBAL_PACKAGES}" VOID_NUGET_GLOBAL_PACKAGES)
+
+if(NOT IS_DIRECTORY "${VOID_NUGET_GLOBAL_PACKAGES}")
+    message(FATAL_ERROR
+        "NuGet global package directory does not exist: '${VOID_NUGET_GLOBAL_PACKAGES}'. "
+        "Raw dotnet output: '${VOID_NUGET_LOCALS}'"
+    )
+endif()
 
 set(VOID_AOT_PACKAGE_NAME "runtime.${VOID_PERFORMANCE_RID}.microsoft.dotnet.ilcompiler")
 file(GLOB VOID_AOT_PACKAGE_CANDIDATES LIST_DIRECTORIES true
