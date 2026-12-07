@@ -35,6 +35,22 @@ jobs:
           ./build/native-engine/bin/Release/void-player.exe --version
           ./build/native-engine/bin/Release/void-player.exe --check-script lua/main.lua
 
+      - name: Stage native Lua runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-lua/lua | Out-Null
+          Copy-Item build/native-engine/bin/Release/void-player.exe dist-lua/
+          Copy-Item lua/main.lua dist-lua/lua/
+          Copy-Item lua/README.md dist-lua/lua/
+
+      - name: Upload native Lua runtime
+        uses: actions/upload-artifact@v5
+        with:
+          name: VOID-PLAYER-Lua-windows-x64
+          path: dist-lua/**
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
