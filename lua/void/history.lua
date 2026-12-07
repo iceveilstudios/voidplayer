@@ -118,7 +118,7 @@ function M.load_session()
             if path == data.current_path then index = i break end
         end
     end
-    index = math.max(1, math.min(#tracks, math.floor(index)))
+    index = math.max(0, math.min(#tracks, math.floor(index)))
     return {
         tracks = tracks,
         current = index,
@@ -132,7 +132,7 @@ function M.save_session(state)
     local tracks = valid_paths(state.tracks)
     if #tracks == 0 then M.clear_session(); return true end
     local current_path = state.current > 0 and state.tracks[state.current] or nil
-    local current = 1
+    local current = current_path and 1 or 0
     if current_path then
         for i, path in ipairs(tracks) do
             if path == current_path then current = i break end
@@ -141,7 +141,7 @@ function M.save_session(state)
     return write(join("session.json"), {
         tracks = tracks,
         current_index = current,
-        current_path = tracks[current],
+        current_path = current > 0 and tracks[current] or "",
         shuffle = state.shuffle == true,
         repeat_mode = tonumber(state.repeat_mode) or (state.repeat_all and 2 or 0),
         theme = state.theme_name or "dark-blue"
