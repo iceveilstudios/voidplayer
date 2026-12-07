@@ -1,4 +1,5 @@
 #include "void_lua.h"
+#include "void_ui.h"
 
 #include <lua.h>
 #include <lauxlib.h>
@@ -28,6 +29,7 @@ int main(int argc, char** argv)
 
     luaL_openlibs(state);
     void_lua_register(state);
+    void_ui_register(state);
 
     int status = luaL_loadfile(state, script_path);
     if (status == LUA_OK) {
