@@ -9,7 +9,7 @@ static void Ensure(bool condition, string message)
 }
 
 var performance = new VoidPerformance(
-    cpuWorkers: 2,
+    cpuWorkers: Math.Min(2, Environment.ProcessorCount),
     diskConcurrency: 2,
     cacheBudgetBytes: 1024
 );
