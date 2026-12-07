@@ -27,8 +27,11 @@ jobs:
       - name: Configure native VOID Engine
         run: cmake -S . -B build/native-engine -A x64
 
-      - name: Compile native VOID Engine
+      - name: Compile native engine and Lua runtime
         run: cmake --build build/native-engine --config Release --parallel 2
+
+      - name: Smoke test Lua runtime
+        run: ./build/native-engine/bin/Release/void-player.exe --version
 
       - name: Set up Python
         uses: actions/setup-python@v6
