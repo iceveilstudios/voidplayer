@@ -287,9 +287,7 @@ int ui_delay(lua_State* state)
 
 int ui_version(lua_State* state)
 {
-    lua_pushstring(state, SDL_GetVersion() >= SDL_VERSIONNUM(3, 0, 0)
-        ? "SDL3"
-        : "SDL");
+    lua_pushliteral(state, "SDL3");
     return 1;
 }
 
