@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(VOIDEngine LANGUAGES C)
+project(VOIDEngine LANGUAGES C CXX)
 
 include(FetchContent)
 
@@ -20,13 +20,15 @@ endif()
 
 add_library(void_engine SHARED
     native/void_engine.c
+    native/void_queue.cpp
 )
 
 target_include_directories(void_engine PRIVATE
     "${miniaudio_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/native"
 )
 
-target_compile_features(void_engine PRIVATE c_std_11)
+target_compile_features(void_engine PRIVATE c_std_11 cxx_std_17)
 target_compile_definitions(void_engine PRIVATE VOID_ENGINE_BUILD)
 
 set_target_properties(void_engine PROPERTIES

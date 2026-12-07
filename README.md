@@ -4,7 +4,7 @@ A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
 **Version:** 0.5.0  
 **Platforms:** Windows x64 and Linux x86_64  
-**Native engine:** C + miniaudio  
+**Native engine:** C + C++ + miniaudio  
 **Interface and complementary features:** Python + PySide6  
 **Metadata and artwork:** Mutagen
 
@@ -31,11 +31,11 @@ When a track has no embedded artwork, VOID PLAYER uses its default red accent.
 
 ## Architecture
 
-The **VOID Engine** is the native playback layer written in C. It uses miniaudio for audio output, decoding, seeking and playback state.
+The **VOID Engine** uses C for the miniaudio playback layer and C++ for the internal queue-navigation logic. The C layer handles audio output, decoding, seeking and playback state. The C++ layer handles next/previous selection, shuffle and repeat decisions.
 
-The Python layer remains responsible for the PySide6 interface, local history, session persistence and artwork/metadata processing. Python communicates with the native engine through a small C API exposed by a DLL/shared library and loaded with ctypes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
+The Python layer remains responsible for the PySide6 interface, local history, session persistence and artwork/metadata processing. Python communicates with the native engine through the same small C API exposed by a DLL/shared library and loaded with ctypes. The C++ implementation stays behind that boundary, so the Python API and `ctypes` integration do not need C++ changes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
 
-The native engine owns queue navigation and shuffle/repeat decisions. When the native library is not present, Python keeps a compatibility fallback for those operations.
+The native engine owns queue storage, while the C++ module decides queue navigation and shuffle/repeat behavior. When the native library is not present, Python keeps a compatibility fallback for those operations.
 
 The native engine currently handles:
 
@@ -57,7 +57,7 @@ For running the application:
 For building the native engine:
 
 - CMake 3.20+
-- A C compiler (Visual Studio Build Tools on Windows; GCC or Clang on Linux)
+- A C and C++ compiler (Visual Studio Build Tools on Windows; GCC/G++ or Clang on Linux)
 - Git, so CMake can fetch the pinned miniaudio source
 
 ## Build the native engine on Windows

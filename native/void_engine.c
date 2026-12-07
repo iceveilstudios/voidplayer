@@ -1,4 +1,5 @@
 #include "void_engine.h"
+#include "void_queue.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -309,17 +310,6 @@ const char* ve_get_last_error(ve_context* context)
     return context->last_error;
 }
 
-static uint32_t ve_random_next(ve_context* context)
-{
-    uint32_t value = context->random_state;
-    value ^= value << 13;
-    value ^= value >> 17;
-    value ^= value << 5;
-
-    context->random_state = value ? value : 0xA341316Cu;
-    return context->random_state;
-}
-
 void ve_queue_clear(ve_context* context)
 {
     if (!context) {
@@ -411,56 +401,32 @@ int ve_queue_get_current(ve_context* context)
 
 int ve_queue_next(ve_context* context, int track_ended)
 {
-    if (!context || context->queue_count == 0) {
+    if (!context) {
         return -1;
     }
 
-    if (context->current_index < 0 ||
-        (size_t)context->current_index >= context->queue_count) {
-        context->current_index = 0;
-        return context->current_index;
-    }
+    context->current_index = ve_cpp_queue_next(
+        context->queue_count,
+        context->current_index,
+        context->shuffle_enabled ? 1 : 0,
+        context->repeat_enabled ? 1 : 0,
+        track_ended ? 1 : 0,
+        &context->random_state
+    );
 
-    if (track_ended && context->repeat_enabled) {
-        return context->current_index;
-    }
-
-    if (context->shuffle_enabled && context->queue_count > 1) {
-        const uint32_t available = (uint32_t)(context->queue_count - 1);
-        uint32_t next = ve_random_next(context) % available;
-        if (next >= (uint32_t)context->current_index) {
-            ++next;
-        }
-
-        context->current_index = (int)next;
-        return context->current_index;
-    }
-
-    if ((size_t)(context->current_index + 1) < context->queue_count) {
-        ++context->current_index;
-        return context->current_index;
-    }
-
-    if (context->repeat_enabled) {
-        context->current_index = 0;
-        return context->current_index;
-    }
-
-    return -1;
+    return context->current_index;
 }
 
 int ve_queue_previous(ve_context* context)
 {
-    if (!context || context->queue_count == 0) {
+    if (!context) {
         return -1;
     }
 
-    if (context->current_index <= 0 ||
-        (size_t)context->current_index >= context->queue_count) {
-        context->current_index = (int)(context->queue_count - 1);
-    } else {
-        --context->current_index;
-    }
+    context->current_index = ve_cpp_queue_previous(
+        context->queue_count,
+        context->current_index
+    );
 
     return context->current_index;
 }
