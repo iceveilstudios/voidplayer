@@ -525,7 +525,7 @@ int ui_read_file(lua_State* state)
     }
 
     const std::string content(
-        std::istreambuf_iterator<char>(file),
+        (std::istreambuf_iterator<char>(file)),
         std::istreambuf_iterator<char>()
     );
     if (file.bad()) {
