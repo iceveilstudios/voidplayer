@@ -233,11 +233,10 @@ if(WIN32 AND MSVC)
 
     set(VOID_AOT_SDK_DIR "")
     foreach(candidate_dir IN LISTS VOID_AOT_SDK_CANDIDATES)
-        if(EXISTS "${candidate_dir}/dllmain.obj"
-            AND EXISTS "${candidate_dir}/bootstrapperdll.obj"
+        if(EXISTS "${candidate_dir}/bootstrapperdll.obj"
             AND EXISTS "${candidate_dir}/Runtime.WorkstationGC.lib"
             AND EXISTS "${candidate_dir}/eventpipe-disabled.lib"
-            AND EXISTS "${candidate_dir}/Runtime.VxsortDisabled.lib"
+            AND EXISTS "${candidate_dir}/Runtime.VxsortEnabled.lib"
             AND EXISTS "${candidate_dir}/System.Globalization.Native.Aot.lib"
             AND EXISTS "${candidate_dir}/System.IO.Compression.Native.Aot.lib")
             set(VOID_AOT_SDK_DIR "${candidate_dir}")
@@ -256,11 +255,10 @@ if(WIN32 AND MSVC)
 
     # Match the native inputs used by the .NET 8 NativeAOT Windows target.
     set(VOID_AOT_RUNTIME_FILES
-        dllmain.obj
         bootstrapperdll.obj
         Runtime.WorkstationGC.lib
         eventpipe-disabled.lib
-        Runtime.VxsortDisabled.lib
+        Runtime.VxsortEnabled.lib
         System.Globalization.Native.Aot.lib
         System.IO.Compression.Native.Aot.lib
     )
