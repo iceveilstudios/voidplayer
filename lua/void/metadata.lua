@@ -1,9 +1,9 @@
-local util = require("void.util")
 local M = {}
 local cache = {}
 
 local function filename(path)
-    local name = util.name(path)
+    local normalized = tostring(path):gsub("\\\\", "/")
+    local name = normalized:match("([^/]+)$") or normalized
     return (name:gsub("%.[^%.]+$", ""))
 end
 
