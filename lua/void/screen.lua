@@ -5,7 +5,7 @@ local M = {}
 
 function M.draw(ui, state, theme, mx, my, clicked, width, height)
     local palette = theme_module.colors(theme)
-    local muted, white = {126, 140, 160}, {231, 237, 246}
+    local muted, white = palette.muted, palette.foreground
     local tracks = state.tracks
     local current = state.current
     local player = state.player
@@ -24,17 +24,17 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
             palette, mx, my, clicked)
     end
 
-    ui.begin_frame(12, 16, 24)
+    ui.begin_frame(table.unpack(palette.background))
 
     text(26, 24, "VOID PLAYER", 3, white)
     text(28, 58, "ICEVEIL STUDIOS / NATIVE AUDIO", 1, muted)
     rect(24, 82, width - 48, 1, {42, 52, 68})
 
     local theme_clicked = button(width - 172, 25, 142, 38,
-        theme.red and "RED THEME" or "BLUE THEME", false)
+        theme.name:upper():gsub("%-", " "), false)
 
     -- Library
-    rect(sx, 104, sw, height - 146, {19, 26, 38})
+    rect(sx, 104, sw, height - 146, palette.panel)
     text(42, 124, "YOUR LIBRARY", 2, white)
     text(42, 151, tostring(#tracks) .. " TRACKS", 1, muted)
     rect(42, 174, sw - 36, 1, {44, 54, 70})
@@ -53,7 +53,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
 
         text(54, y + 7, string.format("%02d", i), 1, muted)
         text(82, y + 7, util.name(tracks[i]):sub(1, 23), 1,
-            selected and white or {190, 200, 214})
+            selected and white or palette.foreground)
         text(82, y + 25, selected and "CURRENT TRACK" or "AUDIO FILE", 1, muted)
 
         if clicked and util.hit(mx, my, 40, y, sw - 32, 43) then
@@ -88,11 +88,12 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
     end
 
     local title_y = cover_y + cover + 22
-    local title = current > 0 and util.name(tracks[current]) or "NO TRACK SELECTED"
+    local metadata = current > 0 and require("void.metadata").get(tracks[current]) or nil
+    local title = metadata and metadata.title or "NO TRACK SELECTED"
     text(cx + 24, title_y,
         title:sub(1, math.max(18, math.floor(cw / 16))), 2, white)
     text(cx + 24, title_y + 27,
-        current > 0 and "LOCAL AUDIO FILE" or "ADD MUSIC TO GET STARTED", 1, muted)
+        metadata and (metadata.artist ~= "" and metadata.artist or "LOCAL AUDIO FILE") or "ADD MUSIC TO GET STARTED", 1, muted)
 
     -- Progress
     local bx, by, bw = cx + 24, height - 174, cw - 48
@@ -118,7 +119,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
     local shuffle_clicked = button(cx + 24, height - 62, 94, 32,
         state.shuffle and "SHUFFLE ON" or "SHUFFLE", state.shuffle)
     local repeat_clicked = button(cx + 128, height - 62, 94, 32,
-        state.repeat_all and "REPEAT ON" or "REPEAT", state.repeat_all)
+        ({[0]="REPEAT OFF",[1]="REPEAT ONE",[2]="REPEAT ALL"})[state.repeat_mode or 0], (state.repeat_mode or 0) ~= 0)
 
     text(cx + cw - 210, height - 57, "VOLUME", 1, muted)
     local vx, vy = cx + cw - 142, height - 53
@@ -146,8 +147,7 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
             state.shuffle = not state.shuffle
             player:set_shuffle(state.shuffle)
         elseif repeat_clicked then
-            state.repeat_all = not state.repeat_all
-            player:set_repeat(state.repeat_all)
+            state.repeat_mode = ((state.repeat_mode or 0) + 1) % 3
         elseif util.hit(mx, my, bx, by - 6, bw, 22) and state.duration > 0 then
             local amount = math.max(0, math.min(1, (mx - bx) / bw))
             player:set_position_ms(math.floor(state.duration * amount))
