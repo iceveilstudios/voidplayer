@@ -33,7 +33,7 @@ jobs:
       - name: Smoke test Lua runtime
         run: |
           ./build/native-engine/bin/Release/void-player.exe --version
-          ./build/native-engine/bin/Release/void-player.exe
+          ./build/native-engine/bin/Release/void-player.exe --check-script lua/main.lua
 
       - name: Set up Python
         uses: actions/setup-python@v6
