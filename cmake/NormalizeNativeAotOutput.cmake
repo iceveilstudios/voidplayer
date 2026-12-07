@@ -19,5 +19,5 @@ if(NOT EXISTS "${CANDIDATE}")
     )
 endif()
 
-file(COPY_FILE "${CANDIDATE}" "${OUTPUT_FILE}")
+configure_file("${CANDIDATE}" "${OUTPUT_FILE}" COPYONLY)
 message(STATUS "Using NativeAOT archive: ${CANDIDATE}")
