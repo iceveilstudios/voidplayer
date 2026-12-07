@@ -207,6 +207,7 @@ execute_process(
         "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
         --runtime "${VOID_PERFORMANCE_RID}"
         -p:PublishAot=true
+        -p:OptimizationPreference=Speed
     RESULT_VARIABLE VOID_AOT_RESTORE_RESULT
 )
 if(NOT VOID_AOT_RESTORE_RESULT EQUAL 0)
@@ -392,6 +393,7 @@ add_custom_command(
         --self-contained true
         -p:PublishAot=true
         -p:NativeLib=Static
+        -p:OptimizationPreference=Speed
         --output "${VOID_PERFORMANCE_PUBLISH_DIR}"
     COMMAND ${CMAKE_COMMAND}
         -DOUTPUT_FILE="${VOID_PERFORMANCE_LIBRARY}"
