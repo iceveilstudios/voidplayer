@@ -43,10 +43,18 @@ local function write(path, value)
     file:close()
     if not wrote then os.remove(temporary); return false end
     if os.rename(temporary, path) then return true end
-    -- Windows may reject replacing an existing file; keep the temp copy
-    -- until the fallback replacement is ready.
-    os.remove(path)
-    if os.rename(temporary, path) then return true end
+    -- Windows may reject replacing an existing file. Move the old file
+    -- aside first so a failed replacement can still restore it.
+    if package.config:sub(1, 1) == "\\" then
+        local backup = path .. ".bak"
+        os.remove(backup)
+        local had_old = os.rename(path, backup)
+        if os.rename(temporary, path) then
+            os.remove(backup)
+            return true
+        end
+        if had_old then os.rename(backup, path) end
+    end
     os.remove(temporary)
     return false
 end
