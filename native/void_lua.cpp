@@ -152,6 +152,14 @@ int player_queue_add(lua_State* state)
     return 1;
 }
 
+int player_queue_set_current(lua_State* state)
+{
+    player_handle* player = check_player(state);
+    const int index = static_cast<int>(luaL_checkinteger(state, 2));
+    lua_pushboolean(state, ve_queue_set_current(player->context, index));
+    return 1;
+}
+
 int player_queue_get_current(lua_State* state)
 {
     player_handle* player = check_player(state);
@@ -241,6 +249,7 @@ const luaL_Reg player_methods[] = {
     {"last_error", player_last_error},
     {"queue_clear", player_queue_clear},
     {"queue_add", player_queue_add},
+    {"queue_set_current", player_queue_set_current},
     {"queue_current", player_queue_get_current},
     {"queue_next", player_queue_next},
     {"queue_previous", player_queue_previous},
