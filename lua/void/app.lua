@@ -42,6 +42,7 @@ function M.run()
         state.search = ""
         state.search_active = false
         state.list_offset = 0
+        state.sidebar_visible = true
         state.theme_name = "dark-blue"
 
         local saved = history.load_session()

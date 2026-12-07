@@ -28,6 +28,7 @@ SDL_Window* window_handle = nullptr;
 SDL_Renderer* renderer_handle = nullptr;
 bool running = false;
 bool mouse_clicked = false;
+bool mouse_button_down = false;
 bool text_input_active = false;
 float mouse_x = 0.0f;
 float mouse_y = 0.0f;
@@ -129,6 +130,8 @@ int ui_open(lua_State* state)
 int ui_close(lua_State*)
 {
     running = false;
+    mouse_button_down = false;
+    mouse_clicked = false;
 
     if (window_handle && text_input_active) {
         SDL_StopTextInput(window_handle);
@@ -166,8 +169,16 @@ int ui_poll(lua_State* state)
         } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                    event.button.button == SDL_BUTTON_LEFT) {
             mouse_clicked = true;
+            mouse_button_down = true;
             mouse_x = event.button.x;
             mouse_y = event.button.y;
+        } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                   event.button.button == SDL_BUTTON_LEFT) {
+            mouse_button_down = false;
+            mouse_x = event.button.x;
+            mouse_y = event.button.y;
+        } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+            mouse_button_down = false;
         } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
             mouse_x = event.motion.x;
             mouse_y = event.motion.y;
@@ -200,6 +211,54 @@ int ui_mouse(lua_State* state)
     lua_pushnumber(state, mouse_y);
     lua_pushboolean(state, mouse_clicked);
     return 3;
+}
+
+int ui_mouse_down(lua_State* state)
+{
+    lua_pushboolean(state, mouse_button_down);
+    return 1;
+}
+
+int ui_read_file_range(lua_State* state)
+{
+    const char* raw_path = luaL_checkstring(state, 1);
+    const lua_Integer offset = luaL_checkinteger(state, 2);
+    const lua_Integer requested_size = luaL_checkinteger(state, 3);
+    constexpr lua_Integer max_read_size = 16 * 1024 * 1024;
+
+    if (offset < 0 || requested_size < 0 || requested_size > max_read_size) {
+        lua_pushnil(state);
+        lua_pushliteral(state, "invalid file range (maximum read is 16 MiB)");
+        return 2;
+    }
+
+    std::ifstream file(path_from_utf8(raw_path), std::ios::binary);
+    if (!file) {
+        lua_pushnil(state);
+        lua_pushliteral(state, "could not open file");
+        return 2;
+    }
+
+    file.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+    if (!file) {
+        lua_pushnil(state);
+        lua_pushliteral(state, "could not seek in file");
+        return 2;
+    }
+
+    std::string content(static_cast<size_t>(requested_size), '\0');
+    if (requested_size > 0) {
+        file.read(content.data(), static_cast<std::streamsize>(requested_size));
+        content.resize(static_cast<size_t>(file.gcount()));
+        if (file.bad()) {
+            lua_pushnil(state);
+            lua_pushliteral(state, "could not read file range");
+            return 2;
+        }
+    }
+
+    lua_pushlstring(state, content.data(), content.size());
+    return 1;
 }
 
 int ui_scroll(lua_State* state)
@@ -539,6 +598,7 @@ const luaL_Reg ui_functions[] = {
     {"close", ui_close},
     {"poll", ui_poll},
     {"mouse", ui_mouse},
+    {"mouse_down", ui_mouse_down},
     {"scroll", ui_scroll},
     {"set_text_input_active", ui_set_text_input_active},
     {"text_input_active", ui_text_input_active},
@@ -555,6 +615,7 @@ const luaL_Reg ui_functions[] = {
     {"delay", ui_delay},
     {"ensure_dir", ui_ensure_dir},
     {"read_file", ui_read_file},
+    {"read_file_range", ui_read_file_range},
     {"write_file", ui_write_file},
     {"file_exists", ui_file_exists},
     {"remove_file", ui_remove_file},

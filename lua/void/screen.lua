@@ -12,8 +12,11 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
     local current = state.current
     local player = state.player
     local volume = state.volume or 0.70
+    local sidebar_visible = state.sidebar_visible ~= false
     local sx, sw = 24, 310
-    local cx, cw = 358, math.max(350, width - 386)
+    local cx = sidebar_visible and 358 or 24
+    local cw = math.max(350, width - (sidebar_visible and 386 or 48))
+    local mouse_down = ui.mouse_down()
 
     local rect = function(x, y, w, h, color)
         util.rect(ui, x, y, w, h, color)
@@ -42,9 +45,14 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
     text(28, 58, "ICEVEIL STUDIOS / NATIVE AUDIO", 1, muted)
     rect(24, 82, width - 48, 1, palette.border)
 
+    local sidebar_clicked = button(width - 300, 25, 112, 38,
+        sidebar_visible and "HIDE LIST" or "SHOW LIST", false)
     local theme_clicked = button(width - 172, 25, 142, 38,
         theme.name:upper():gsub("%-", " "), false)
 
+    local add_clicked, remove_clicked, clear_clicked = false, false, false
+
+    if sidebar_visible then
     -- Library and search
     rect(sx, 104, sw, height - 146, palette.panel)
     text(42, 124, "YOUR LIBRARY", 2, white)
@@ -60,8 +68,8 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
         state.search == "" and "SEARCH TRACKS..." or util.clean(state.search):sub(1, 28),
         1, state.search_active and palette.accent or muted)
 
-    local add_clicked = button(42, 226, 130, 34, "+ ADD MUSIC", false)
-    local remove_clicked = button(180, 226, 136, 34, "REMOVE CURRENT", false)
+    add_clicked = button(42, 226, 130, 34, "+ ADD MUSIC", false)
+    remove_clicked = button(180, 226, 136, 34, "REMOVE CURRENT", false)
 
     local list_top = 270
     local list_bottom = height - 68
@@ -105,7 +113,8 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
             1, muted)
     end
 
-    local clear_clicked = button(42, height - 58, sw - 36, 32, "CLEAR PLAYLIST", false)
+    clear_clicked = button(42, height - 58, sw - 36, 32, "CLEAR PLAYLIST", false)
+    end
 
     -- Player
     rect(cx, 104, cw, height - 146, palette.panel)
@@ -180,7 +189,11 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
                 state.search_active = false
             end
 
-            if theme_clicked then
+            if sidebar_clicked then
+                state.sidebar_visible = not sidebar_visible
+                state.search_active = false
+                ui.set_text_input_active(false)
+            elseif theme_clicked then
                 theme_module.toggle(theme)
             elseif add_clicked then
                 ui.open_files()
@@ -211,13 +224,35 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
             elseif repeat_clicked then
                 state.repeat_mode = ((state.repeat_mode or 0) + 1) % 3
                 player:set_repeat(false)
-            elseif util.hit(mx, my, bx, by - 6, bw, 22) and state.duration > 0 then
+            elseif util.hit(mx, my, bx, by - 10, bw, 24) and state.duration > 0 then
+                state.seek_dragging = mouse_down
                 local amount = math.max(0, math.min(1, (mx - bx) / bw))
-                player:set_position_ms(math.floor(state.duration * amount))
+                state.position = math.floor(state.duration * amount)
+                player:set_position_ms(state.position)
             elseif util.hit(mx, my, vx, vy - 10, 112, 24) then
+                state.volume_dragging = mouse_down
                 state.volume = math.max(0, math.min(1, (mx - vx) / 112))
                 player:set_volume(state.volume)
             end
+        end
+    end
+
+    if state.seek_dragging then
+        if mouse_down and state.duration > 0 then
+            local amount = math.max(0, math.min(1, (mx - bx) / bw))
+            state.position = math.floor(state.duration * amount)
+            player:set_position_ms(state.position)
+        else
+            state.seek_dragging = false
+        end
+    end
+
+    if state.volume_dragging then
+        if mouse_down then
+            state.volume = math.max(0, math.min(1, (mx - vx) / 112))
+            player:set_volume(state.volume)
+        else
+            state.volume_dragging = false
         end
     end
 
