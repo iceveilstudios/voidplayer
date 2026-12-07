@@ -1,6 +1,5 @@
 #include "void_lua.h"
 #include "void_ui.h"
-#include "void_performance.h"
 
 extern "C" {
 #include <lua.h>
@@ -33,16 +32,6 @@ extern "C" {
 #endif
 
 namespace {
-
-int performance_smoke_task(void* context)
-{
-    if (!context) {
-        return -1;
-    }
-
-    ++*static_cast<int*>(context);
-    return 0;
-}
 
 std::filesystem::path executable_directory(const char* executable_argument)
 {
@@ -146,34 +135,10 @@ int main(int argc, char** argv)
     );
     const std::string script_path_utf8 = path_to_utf8(script_path);
 
-    if (vp_initialize(0, 2, 64LL * 1024 * 1024) != 0) {
-        std::fprintf(stderr, "VOID Player: could not initialize VOID Performance.\n");
-        return 1;
-    }
-
-    if (check_runtime) {
-        int cpu_tasks = 0;
-        int disk_tasks = 0;
-
-        if (vp_run_cpu_task(performance_smoke_task, &cpu_tasks) != 0 ||
-            cpu_tasks != 1) {
-            std::fprintf(stderr, "VOID Player: CPU task callback test failed.\n");
-            vp_shutdown();
-            return 1;
-        }
-
-        if (vp_run_disk_task(performance_smoke_task, &disk_tasks) != 0 ||
-            disk_tasks != 1) {
-            std::fprintf(stderr, "VOID Player: disk task callback test failed.\n");
-            vp_shutdown();
-            return 1;
-        }
-    }
-
     lua_State* state = luaL_newstate();
     if (!state) {
         std::fprintf(stderr, "VOID Player: could not create Lua state.\n");
-        vp_shutdown();
+
         return 1;
     }
 
@@ -214,7 +179,7 @@ int main(int argc, char** argv)
             "assert(ui.remove_file(renamed_path))\n"
             "assert(not ui.file_exists(renamed_path))\n"
             "assert(ui.version() == 'SDL3')\n"
-            "assert(performance.version() == '1.0.0-native')\n"
+            "assert(performance.version() == '1.0.0-native-fallback')\n"
             "local metrics = assert(performance.snapshot())\n"
             "assert(type(metrics.working_set_bytes) == 'number')\n"
             "assert(performance.try_reserve_memory(64))\n"
@@ -307,6 +272,6 @@ int main(int argc, char** argv)
     }
 
     lua_close(state);
-    vp_shutdown();
+
     return status == LUA_OK ? 0 : 1;
 }
