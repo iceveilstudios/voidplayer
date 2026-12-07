@@ -4,6 +4,7 @@ local library = require("void.library")
 local screen = require("void.screen")
 local theme_module = require("void.theme")
 local history = require("void.history")
+local settings = require("void.settings")
 
 local M = {}
 
@@ -20,7 +21,8 @@ function M.run()
     local state = library.new(player)
     state.volume = 0.70
     local saved = history.load_session()
-    local theme = theme_module.new(saved and saved.theme or "dark-blue")
+    if saved then settings.apply(state, saved) end
+    local theme = theme_module.new(state.theme_name or "dark-blue")
 
     if saved then
         state.tracks = saved.tracks
