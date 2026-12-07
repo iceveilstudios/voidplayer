@@ -1,6 +1,18 @@
 #include "void_performance.h"
+
+#include <cstddef>
 #include <lua.h>
 #include <lauxlib.h>
+
+static_assert(sizeof(vp_snapshot) == 56, "C/C# performance snapshot size mismatch.");
+static_assert(offsetof(vp_snapshot, cpu_usage_percent) == 0);
+static_assert(offsetof(vp_snapshot, working_set_bytes) == 8);
+static_assert(offsetof(vp_snapshot, managed_heap_bytes) == 16);
+static_assert(offsetof(vp_snapshot, cache_reserved_bytes) == 24);
+static_assert(offsetof(vp_snapshot, cache_limit_bytes) == 32);
+static_assert(offsetof(vp_snapshot, active_disk_operations) == 40);
+static_assert(offsetof(vp_snapshot, completed_disk_operations) == 48);
+
 namespace {
 int snapshot(lua_State* s) {
  vp_snapshot p{}; int rc=vp_capture(&p);

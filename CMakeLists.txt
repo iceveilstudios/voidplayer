@@ -163,39 +163,74 @@ target_include_directories(void_ui_runtime PRIVATE
 target_compile_features(void_ui_runtime PRIVATE cxx_std_17)
 target_link_libraries(void_ui_runtime PUBLIC void_lua SDL3::SDL3-static)
 
-# Build the C# subsystem as NativeAOT static code linked into void-player.
+# Build the C# subsystem as an experimental NativeAOT static library.
+# NativeAOT static libraries are less-supported than shared NativeAOT libraries.
 find_program(DOTNET_EXECUTABLE dotnet REQUIRED)
-if(WIN32)
- set(VOID_PERFORMANCE_RID "win-x64")
- set(VOID_PERFORMANCE_LIBRARY "${CMAKE_BINARY_DIR}/void-performance/${VOID_PERFORMANCE_RID}/VoidPerformance.lib")
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
- set(VOID_PERFORMANCE_RID "linux-x64")
- set(VOID_PERFORMANCE_LIBRARY "${CMAKE_BINARY_DIR}/void-performance/${VOID_PERFORMANCE_RID}/VoidPerformance.a")
-else()
- message(FATAL_ERROR "VOID Performance NativeAOT currently supports Windows x64 and Linux x64.")
-endif()
-set(VOID_PERFORMANCE_PUBLISH_DIR "${CMAKE_BINARY_DIR}/void-performance/${VOID_PERFORMANCE_RID}")
-file(GLOB VOID_PERFORMANCE_CS "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/*.cs")
-add_custom_command(
- OUTPUT "${VOID_PERFORMANCE_LIBRARY}"
- COMMAND ${CMAKE_COMMAND} -E make_directory "${VOID_PERFORMANCE_PUBLISH_DIR}"
- COMMAND "${DOTNET_EXECUTABLE}" publish "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
-  --configuration Release --runtime "${VOID_PERFORMANCE_RID}" --self-contained true
-  -p:PublishAot=true -p:NativeLib=Static --output "${VOID_PERFORMANCE_PUBLISH_DIR}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj" ${VOID_PERFORMANCE_CS}
- WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
- COMMENT "Compiling VOID Performance C# to a NativeAOT static library"
- VERBATIM
-)
-add_custom_target(void_performance_aot DEPENDS "${VOID_PERFORMANCE_LIBRARY}")
-add_library(void_performance_native STATIC IMPORTED GLOBAL)
-set_target_properties(void_performance_native PROPERTIES IMPORTED_LOCATION "${VOID_PERFORMANCE_LIBRARY}")
-add_dependencies(void_performance_native void_performance_aot)
 
-add_executable(void-player native/void_player_main.cpp native/void_performance.cpp)
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "VOID Performance NativeAOT currently requires a 64-bit target.")
+endif()
+
+if(WIN32)
+    set(VOID_PERFORMANCE_RID "win-x64")
+    set(VOID_PERFORMANCE_LIBRARY_NAME "VoidPerformance.lib")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(VOID_PERFORMANCE_RID "linux-x64")
+    set(VOID_PERFORMANCE_LIBRARY_NAME "VoidPerformance.a")
+else()
+    message(FATAL_ERROR "VOID Performance NativeAOT currently supports Windows x64 and Linux x64.")
+endif()
+
+set(VOID_PERFORMANCE_PUBLISH_DIR "${CMAKE_BINARY_DIR}/void-performance/${VOID_PERFORMANCE_RID}")
+set(VOID_PERFORMANCE_LIBRARY "${VOID_PERFORMANCE_PUBLISH_DIR}/${VOID_PERFORMANCE_LIBRARY_NAME}")
+file(GLOB VOID_PERFORMANCE_CS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/*.cs"
+)
+
+add_custom_command(
+    OUTPUT "${VOID_PERFORMANCE_LIBRARY}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${VOID_PERFORMANCE_PUBLISH_DIR}"
+    COMMAND "${DOTNET_EXECUTABLE}" publish
+        "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
+        --configuration Release
+        --runtime "${VOID_PERFORMANCE_RID}"
+        --self-contained true
+        -p:PublishAot=true
+        -p:NativeLib=Static
+        --output "${VOID_PERFORMANCE_PUBLISH_DIR}"
+    COMMAND ${CMAKE_COMMAND}
+        -DOUTPUT_FILE="${VOID_PERFORMANCE_LIBRARY}"
+        -DPUBLISH_DIR="${VOID_PERFORMANCE_PUBLISH_DIR}"
+        -DPLATFORM="${CMAKE_SYSTEM_NAME}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/NormalizeNativeAotOutput.cmake"
+    DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/managed/Void.Managed/Void.Managed.csproj"
+        ${VOID_PERFORMANCE_CS}
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/NormalizeNativeAotOutput.cmake"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Compiling VOID Performance C# to a NativeAOT static library"
+    VERBATIM
+)
+
+add_custom_target(void_performance_aot DEPENDS "${VOID_PERFORMANCE_LIBRARY}")
+
+add_library(void_performance_native STATIC IMPORTED GLOBAL)
+set_target_properties(void_performance_native PROPERTIES
+    IMPORTED_LOCATION "${VOID_PERFORMANCE_LIBRARY}"
+)
+
+add_executable(void-player
+    native/void_player_main.cpp
+    native/void_performance.cpp
+)
+add_dependencies(void-player void_performance_aot)
 target_compile_features(void-player PRIVATE cxx_std_17)
 target_compile_definitions(void-player PRIVATE VOID_PLAYER_VERSION="0.1.0")
-target_link_libraries(void-player PRIVATE void_ui_runtime void_lua_runtime void_performance_native)
+target_link_libraries(void-player PRIVATE
+    void_ui_runtime
+    void_lua_runtime
+    void_performance_native
+)
 
 set_target_properties(void-player PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>"
@@ -210,7 +245,10 @@ if(MSVC)
     target_compile_options(void_lua_runtime PRIVATE /W4)
     target_compile_options(void_ui_runtime PRIVATE /W4)
     target_compile_options(void-player PRIVATE /W4)
-    target_link_libraries(void-player PRIVATE advapi32 bcrypt crypt32 dbghelp dnsapi iphlpapi ncrypt ole32 oleaut32 secur32 user32 version ws2_32)
+    target_link_libraries(void-player PRIVATE
+        advapi32 bcrypt crypt32 dbghelp dnsapi iphlpapi ncrypt ole32 oleaut32
+        secur32 user32 version ws2_32
+    )
 else()
     target_compile_options(void_lua_runtime PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(void_ui_runtime PRIVATE -Wall -Wextra -Wpedantic)

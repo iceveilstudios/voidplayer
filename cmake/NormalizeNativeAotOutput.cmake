@@ -1,0 +1,23 @@
+if(NOT DEFINED OUTPUT_FILE OR NOT DEFINED PUBLISH_DIR OR NOT DEFINED PLATFORM)
+    message(FATAL_ERROR "NativeAOT output normalization requires OUTPUT_FILE, PUBLISH_DIR and PLATFORM.")
+endif()
+
+if(EXISTS "${OUTPUT_FILE}")
+    return()
+endif()
+
+if(PLATFORM STREQUAL "Linux")
+    set(CANDIDATE "${PUBLISH_DIR}/libVoidPerformance.a")
+else()
+    set(CANDIDATE "${PUBLISH_DIR}/VoidPerformance.lib")
+endif()
+
+if(NOT EXISTS "${CANDIDATE}")
+    message(FATAL_ERROR
+        "NativeAOT static library was not found. Expected '${OUTPUT_FILE}'"
+        " or compatible output '${CANDIDATE}'. Check the .NET publish log."
+    )
+endif()
+
+file(COPY_FILE "${CANDIDATE}" "${OUTPUT_FILE}")
+message(STATUS "Using NativeAOT archive: ${CANDIDATE}")

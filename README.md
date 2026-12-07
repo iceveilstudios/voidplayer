@@ -41,7 +41,7 @@ The Python + PySide6 application is deprecated and retained as a legacy implemen
 
 The **VOID Engine** uses C for the miniaudio playback layer and C++ for the internal queue-navigation logic. The C layer handles audio output, decoding, seeking and playback state. The C++ layer handles next/previous selection, shuffle and repeat decisions.
 
-The deprecated Python layer contains the previous PySide6 interface, local history, session persistence and artwork/metadata processing. These features are being migrated to Lua; Python is retained as legacy code and receives no new application features. Python communicates with the native engine through the same small C API exposed by a DLL/shared library and loaded with ctypes. The C++ implementation stays behind that boundary, so the Python API and `ctypes` integration do not need C++ changes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
+The deprecated Python layer contains the previous PySide6 interface, local history, session persistence and artwork/metadata processing. These features are being migrated to Lua; Python is retained as legacy code and receives no new application features. Python communicates with the native engine through the same small C API exposed by a DLL/shared library and loaded with ctypes. The C++ implementation stays behind that boundary, so the Python API and ctypes integration do not need C++ changes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
 
 The native engine owns queue storage, while the C++ module decides queue navigation and shuffle/repeat behavior. When the native library is not present, Python keeps a compatibility fallback for those operations.
 
@@ -58,30 +58,32 @@ Files outside that decoder set, including M4A, AAC, Opus and WMA, use the Qt Mul
 
 A native Lua runtime is being introduced alongside the existing desktop application. It embeds Lua 5.4.9 as a static library and links a static copy of the C/C++ audio engine into the `void-player` executable. Lua scripts access playback through the built-in `void` module.
 
-The deprecated Python + PySide6 frontend remains available as a legacy build while its features are migrated. Python files are intentionally preserved, but new application features belong in Lua. The C# **VOID Performance** subsystem is being compiled with .NET NativeAOT as a static library and linked into the native `void-player` executable through a C ABI. Its Lua `performance` module exposes process metrics and cache-memory reservations. Native C/C++ code can submit bounded CPU and disk callbacks; the audio callback remains isolated. This static-link path is an integration attempt and still requires Windows and Linux build validation.
+The deprecated Python + PySide6 frontend remains available as a legacy build while its features are migrated. The C# **VOID Performance** subsystem is being compiled with .NET NativeAOT as an experimental static library and linked into the native `void-player` executable through a C ABI. Its Lua `performance` module exposes process metrics and cache-memory reservations. Native C/C++ callers can submit bounded CPU and disk callbacks through the C ABI; the callbacks are tested by the native runtime smoke test. Keep this work away from the real-time audio callback.
+
+NativeAOT static-library linking is less-supported than the shared-library path. The exact framework linker dependencies still need to be confirmed by successful Windows and Linux builds. The goal is to keep the managed code inside the final native executable without requiring a separately installed .NET runtime.
 
 Build the Lua runtime with the same CMake commands below. The executable is generated at:
 
 - Windows: `build/native-engine/bin/Release/void-player.exe`
 - Linux: `build/native-engine/bin/Release/void-player`
 
-Run it from the repository root to load `lua/main.lua`, or pass a Lua script path. Use `--version` to print the runtime version. The Windows and Linux workflows now compile the runtime and run a startup smoke test; the packaged desktop artifacts remain on the existing Python interface until the GUI migration is complete.
+Run it from the repository root to load `lua/main.lua`, or pass a Lua script path. Use `--version` to print the runtime version. Use `--check-runtime` to test the Lua modules, C# performance exports, CPU callback and disk callback. The Windows and Linux workflows remain manual and compile the runtime; the packaged desktop artifacts remain on the existing Python interface until the GUI migration is complete.
 
 ## Requirements
 
-For running the application:
+For running the legacy application:
 
 - Python 3.10+
 - PySide6
 - Mutagen
 
-For building the native engine:
+For building the native runtime:
 
 - CMake 3.20+
-- A C and C++ compiler (Visual Studio Build Tools on Windows; GCC/G++ or Clang on Linux)
+- A 64-bit C and C++ compiler (Visual Studio Build Tools on Windows; GCC/G++ or Clang on Linux)
 - Git, so CMake can fetch the pinned miniaudio source
-- .NET 8 SDK and the NativeAOT toolchain (Clang and zlib development headers on Linux)
-- .NET 8 SDK and the NativeAOT toolchain (Clang and zlib development headers on Linux)
+- .NET 8 SDK and the NativeAOT toolchain
+- Clang and zlib development headers on Linux
 
 ## Build the native engine on Windows
 
@@ -98,14 +100,14 @@ The DLL is generated at:
 build/native-engine/native/Release/void_engine.dll
 ```
 
-Install the Python dependencies and run the application:
+Install the Python dependencies and run the legacy application:
 
 ```powershell
 python -m pip install -r requirements.txt
 python main.py
 ```
 
-The Windows GitHub Actions workflow performs these steps and packages the application as a single `VOID-PLAYER.exe`. The Linux workflow builds an AppImage with the native `.so` included. Both workflows are triggered manually from the Actions page.
+The Windows GitHub Actions workflow performs these steps and packages the legacy application as a single `VOID-PLAYER.exe`. The Lua native executable is a separate artifact. The workflow is triggered manually.
 
 ## Build the native engine on Linux
 
@@ -122,14 +124,14 @@ The shared library is generated at:
 build/native-engine/native/Release/libvoid_engine.so
 ```
 
-Install the Python dependencies and run the application:
+Install the Python dependencies and run the legacy application:
 
 ```bash
 python3 -m pip install -r requirements.txt
 python3 main.py
 ```
 
-The Linux GitHub Actions workflow builds the native library, packages the Python interface and creates a portable x86_64 AppImage. It is triggered manually; it does not run on every push.
+The Linux GitHub Actions workflow builds the native library, packages the legacy Python interface and creates a portable x86_64 AppImage. It is triggered manually; it does not run on every push.
 
 ## Run the Python interface
 
@@ -168,35 +170,35 @@ void-player/
 │   └── workflows/
 │       ├── build-linux.yml
 │       └── build.yml
+├── cmake/
+│   └── NormalizeNativeAotOutput.cmake
 ├── native/
-│   ├── void_performance.cpp
-│   ├── void_performance.h
-│   ├── void_performance.cpp
-│   ├── void_performance.h
 │   ├── void_engine.c
 │   ├── void_engine.h
 │   ├── void_lua.cpp
 │   ├── void_lua.h
+│   ├── void_performance.cpp
+│   ├── void_performance.h
 │   ├── void_player_main.cpp
+│   ├── void_queue.cpp
 │   ├── void_ui.cpp
 │   └── void_ui.h
 ├── lua/
 │   ├── main.lua
 │   └── README.md
 ├── managed/
-│   └── Void.Managed/
-│       └── NativeExports.cs
-│       └── NativeExports.cs
+│   ├── Void.Managed/
+│   │   ├── CpuWorkScheduler.cs
+│   │   ├── DiskWorkScheduler.cs
+│   │   ├── MemoryBudget.cs
+│   │   ├── NativeExports.cs
+│   │   ├── PerformanceMonitor.cs
+│   │   ├── PerformanceSnapshot.cs
+│   │   └── VoidPerformance.cs
+│   └── Void.Managed.SmokeTest/
 ├── packaging/
 │   └── linux/
 ├── void_player/
-│   ├── __init__.py
-│   ├── app.py
-│   ├── artwork.py
-│   ├── history.py
-│   ├── native_engine.py
-│   ├── player.py
-│   └── window.py
 ├── CMakeLists.txt
 ├── main.py
 └── requirements.txt

@@ -13,6 +13,18 @@
 #define VOID_PLAYER_VERSION "0.1.0"
 #endif
 
+namespace {
+int performance_smoke_task(void* context)
+{
+    if (!context) {
+        return -1;
+    }
+
+    ++*static_cast<int*>(context);
+    return 0;
+}
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1 && std::string_view(argv[1]) == "--version") {
@@ -31,6 +43,25 @@ int main(int argc, char** argv)
     if (vp_initialize(0, 2, 64LL * 1024 * 1024) != 0) {
         std::fprintf(stderr, "VOID Player: could not initialize VOID Performance.\n");
         return 1;
+    }
+
+    if (check_runtime) {
+        int cpu_tasks = 0;
+        int disk_tasks = 0;
+
+        if (vp_run_cpu_task(performance_smoke_task, &cpu_tasks) != 0 ||
+            cpu_tasks != 1) {
+            std::fprintf(stderr, "VOID Player: CPU task callback test failed.\n");
+            vp_shutdown();
+            return 1;
+        }
+
+        if (vp_run_disk_task(performance_smoke_task, &disk_tasks) != 0 ||
+            disk_tasks != 1) {
+            std::fprintf(stderr, "VOID Player: disk task callback test failed.\n");
+            vp_shutdown();
+            return 1;
+        }
     }
 
     lua_State* state = luaL_newstate();
