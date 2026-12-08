@@ -19,14 +19,14 @@ Windows path maintained separately.
 The existing Lua implementation is the behavioral reference. The Linux runtime
 must account for all of these before it can replace the current Linux build:
 
-- [ ] Open multiple local audio files and add them to the queue.
-- [ ] Play, pause, stop, previous and next.
+- [x] Open multiple local audio files and add them to the queue (initial GTK interface).
+- [x] Play, pause, stop, previous and next (basic GStreamer controls; repeat/shuffle integration pending).
 - [ ] Seek, duration and volume.
 - [ ] Shuffle, repeat-one and repeat-all.
 - [ ] Search, remove the current track, and clear the playlist.
-- [x] Restore a previous session and save it on exit (JSON persistence layer).
-- [x] Keep up to 50 recent tracks and offer to restore them (storage layer ready).
-- [x] Persist theme, volume, shuffle and repeat preferences.
+- [ ] Restore a previous session and save it on exit (JSON storage layer ready; UI lifecycle wiring pending).
+- [ ] Keep up to 50 recent tracks and offer to restore them (storage layer ready; UI wiring pending).
+- [ ] Persist theme, volume, shuffle and repeat preferences (storage layer ready; UI wiring pending).
 - [ ] Read title, artist and album metadata, with a filename fallback.
 - [ ] Display embedded cover art and a fallback graphic.
 - [ ] Preserve the four existing themes until a separate visual redesign is agreed.
@@ -51,7 +51,13 @@ The persistence layer reads and writes the existing `settings.json`,
 directory (`$XDG_DATA_HOME/Iceveil Studios/VOID Player`, or
 `~/.local/share/Iceveil Studios/VOID Player`). Writes use a temporary file
 and atomic rename. Session and recent-track restoration skip paths that no
-longer exist, and recent history is capped at 50 unique tracks.
+longer exist, and recent history is capped at 50 unique tracks. These storage
+operations are not yet connected to the GTK application lifecycle. 
+
+The initial GTK4/libadwaita application shell is now available with a
+multi-file picker, playlist selection, basic previous/next navigation,
+play/pause/stop controls, and a volume slider connected to GStreamer. This is
+an integration milestone, not yet a complete feature-parity release.
 
 ## Development checks
 
@@ -66,6 +72,7 @@ development packages from the Linux distribution):
 
 ```bash
 cargo check --manifest-path linux-native/Cargo.toml --features desktop
+cargo run --manifest-path linux-native/Cargo.toml --features desktop
 ```
 
 No existing source files, Windows build files, or legacy Python reference files
