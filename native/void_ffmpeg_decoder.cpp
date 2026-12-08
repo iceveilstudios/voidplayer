@@ -18,12 +18,14 @@ extern "C" {
 #include <cstring>
 #include <limits>
 #include <new>
+#include <mutex>
 
 constexpr int OUTPUT_RATE = 48000;
 constexpr int OUTPUT_CHANNELS = 2;
 
 struct ve_ffmpeg_source {
     ma_data_source_base base{};
+    std::mutex mutex;
     bool source_initialized = false;
     AVFormatContext* format = nullptr;
     AVCodecContext* codec = nullptr;
@@ -199,6 +201,7 @@ ma_result read_frames(ma_data_source* data, void* out, ma_uint64 count, ma_uint6
     auto* s = reinterpret_cast<ve_ffmpeg_source*>(data);
     if (read) *read = 0;
     if (!s) return MA_INVALID_ARGS;
+    std::lock_guard<std::mutex> lock(s->mutex);
     auto* destination = static_cast<float*>(out);
     ma_uint64 total = 0;
 
@@ -227,6 +230,7 @@ ma_result seek_frames(ma_data_source* data, ma_uint64 index)
 {
     auto* s = reinterpret_cast<ve_ffmpeg_source*>(data);
     if (!s || index > static_cast<ma_uint64>(std::numeric_limits<int64_t>::max())) return MA_INVALID_ARGS;
+    std::lock_guard<std::mutex> lock(s->mutex);
     int64_t timestamp = av_rescale_q(static_cast<int64_t>(index), AVRational{1, OUTPUT_RATE}, s->stream->time_base);
     if (s->stream->start_time != AV_NOPTS_VALUE) timestamp += s->stream->start_time;
 
@@ -269,6 +273,7 @@ ma_result get_cursor(ma_data_source* data, ma_uint64* cursor)
 {
     auto* s = reinterpret_cast<ve_ffmpeg_source*>(data);
     if (!s || !cursor) return MA_INVALID_ARGS;
+    std::lock_guard<std::mutex> lock(s->mutex);
     *cursor = s->cursor;
     return MA_SUCCESS;
 }
