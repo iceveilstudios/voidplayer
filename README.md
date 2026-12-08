@@ -67,7 +67,7 @@ Build the Lua runtime with the same CMake commands below. The executable is gene
 - Windows: `build/native-engine/bin/Release/void-player.exe`
 - Linux: `build/native-engine/bin/Release/void-player`
 
-Run it from the repository root to load `lua/main.lua`, or pass a Lua script path. Use `--version` to print the runtime version. Use `--check-runtime` to test the Lua modules, C# performance exports, CPU callback and disk callback. The Windows and Linux workflows remain manual and compile the runtime; the packaged desktop artifacts remain on the existing Python interface until the GUI migration is complete.
+The Lua frontend is compiled into the executable as embedded resources, so the distributed runtime does not need a `lua/` folder beside the binary. The `lua/` directory remains in the repository as editable source and is embedded again whenever the project is rebuilt. A custom Lua script path can still be passed explicitly for development. Use `--version` to print the runtime version. Use `--check-runtime` to test the native runtime modules and performance exports. The Windows and Linux workflows remain manual and compile the runtime; the packaged desktop artifacts remain on the existing Python interface until the GUI migration is complete.
 
 ## Requirements
 
