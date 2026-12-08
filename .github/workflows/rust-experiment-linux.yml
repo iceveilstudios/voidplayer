@@ -1,0 +1,44 @@
+name: Rust Linux Experiment
+
+on:
+  push:
+    branches:
+      - experiment/rust-linux
+    paths:
+      - "rust-experiment/**"
+      - ".github/workflows/rust-experiment-linux.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Rust prototype (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config \
+            libgtk-4-dev libadwaita-1-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build
+        working-directory: rust-experiment
+        run: cargo build --release
+
+      - name: Upload Linux executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: void-player-rust-experiment-linux
+          path: rust-experiment/target/release/void-player-rust-experiment
+          if-no-files-found: error
+          retention-days: 14

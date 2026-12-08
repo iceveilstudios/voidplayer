@@ -1,0 +1,17 @@
+[package]
+name = "void-player-rust-experiment"
+version = "0.1.0"
+edition = "2021"
+description = "Linux-only Rust prototype for benchmarking the VOID PLAYER"
+license = "MIT"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.9" }
+adw = { package = "libadwaita", version = "0.7" }
+gst = { package = "gstreamer", version = "0.22" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
