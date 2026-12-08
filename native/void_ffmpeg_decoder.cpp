@@ -225,7 +225,7 @@ ma_result read_frames(ma_data_source* data, void* out, ma_uint64 count, ma_uint6
 
 ma_result seek_frames(ma_data_source* data, ma_uint64 index)
 {
-    auto* s = reinterpret_cast<ffmpeg_source*>(data);
+    auto* s = reinterpret_cast<ve_ffmpeg_source*>(data);
     if (!s || index > static_cast<ma_uint64>(std::numeric_limits<int64_t>::max())) return MA_INVALID_ARGS;
     int64_t timestamp = av_rescale_q(static_cast<int64_t>(index), AVRational{1, OUTPUT_RATE}, s->stream->time_base);
     if (s->stream->start_time != AV_NOPTS_VALUE) timestamp += s->stream->start_time;
@@ -267,7 +267,7 @@ ma_result get_format(ma_data_source*, ma_format* format, ma_uint32* channels, ma
 
 ma_result get_cursor(ma_data_source* data, ma_uint64* cursor)
 {
-    auto* s = reinterpret_cast<ffmpeg_source*>(data);
+    auto* s = reinterpret_cast<ve_ffmpeg_source*>(data);
     if (!s || !cursor) return MA_INVALID_ARGS;
     *cursor = s->cursor;
     return MA_SUCCESS;
@@ -275,7 +275,7 @@ ma_result get_cursor(ma_data_source* data, ma_uint64* cursor)
 
 ma_result get_length(ma_data_source* data, ma_uint64* length)
 {
-    auto* s = reinterpret_cast<ffmpeg_source*>(data);
+    auto* s = reinterpret_cast<ve_ffmpeg_source*>(data);
     if (!s || !length) return MA_INVALID_ARGS;
     *length = s->length;
     return s->length ? MA_SUCCESS : MA_NOT_IMPLEMENTED;
