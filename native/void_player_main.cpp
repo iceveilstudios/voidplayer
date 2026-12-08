@@ -1,6 +1,7 @@
 #include "void_lua.h"
 #include "void_ui.h"
 #include "void_performance.h"
+#include "void_embedded_lua.h"
 
 extern "C" {
 #include <lua.h>
@@ -102,6 +103,63 @@ std::string path_to_utf8(const std::filesystem::path& path)
     return path.u8string();
 }
 
+const void_embedded_lua_file* find_embedded_lua(const std::string& path)
+{
+    for (std::size_t i = 0; i < void_embedded_lua_file_count; ++i) {
+        if (path == void_embedded_lua_files[i].path) {
+            return &void_embedded_lua_files[i];
+        }
+    }
+    return nullptr;
+}
+
+int embedded_lua_searcher(lua_State* state)
+{
+    const char* module_name = luaL_checkstring(state, 1);
+    std::string path(module_name ? module_name : "");
+    for (char& character : path) {
+        if (character == '.') character = '/';
+    }
+    path += ".lua";
+
+    const auto* file = find_embedded_lua(path);
+    if (!file) {
+        lua_pushfstring(state, "\\n\\tno embedded Lua module '%s'", module_name);
+        return 1;
+    }
+
+    const std::string chunk_name = "@" + path;
+    const int status = luaL_loadbuffer(
+        state,
+        reinterpret_cast<const char*>(file->data),
+        file->size,
+        chunk_name.c_str()
+    );
+    if (status != LUA_OK) {
+        return lua_error(state);
+    }
+    return 1;
+}
+
+void install_embedded_lua_searcher(lua_State* state)
+{
+    lua_getglobal(state, "package");
+    lua_getfield(state, -1, "searchers");
+    const int searchers = lua_gettop(state);
+    const lua_Integer count = luaL_len(state, searchers);
+
+    for (lua_Integer index = count; index >= 2; --index) {
+        lua_rawgeti(state, searchers, index);
+        lua_rawseti(state, searchers, index + 1);
+    }
+
+    lua_pushcfunction(state, embedded_lua_searcher);
+    lua_rawseti(state, searchers, 2);
+    lua_pushliteral(state, "");
+    lua_setfield(state, -2, "path");
+    lua_pop(state, 2);
+}
+
 bool read_script(const std::filesystem::path& path, std::string& content)
 {
     std::ifstream file(path, std::ios::binary);
@@ -197,6 +255,25 @@ int main(int argc, char** argv)
             "print('Lua runtime modules OK')"
         );
     } else {
+        const bool use_embedded_frontend = !check_script && !requested_script;
+        if (use_embedded_frontend) {
+            install_embedded_lua_searcher(state);
+            const auto* main_script = find_embedded_lua("main.lua");
+            if (!main_script) {
+                std::fprintf(stderr, "VOID Player: embedded lua/main.lua is missing.\\n");
+                status = LUA_ERRFILE;
+            } else {
+                status = luaL_loadbuffer(
+                    state,
+                    reinterpret_cast<const char*>(main_script->data),
+                    main_script->size,
+                    "@lua/main.lua"
+                );
+                if (status == LUA_OK) {
+                    status = lua_pcall(state, 0, LUA_MULTRET, 0);
+                }
+            }
+        } else {
         std::string source;
         if (!read_script(script_path, source)) {
             std::fprintf(
@@ -269,6 +346,7 @@ int main(int argc, char** argv)
             } else if (status == LUA_OK) {
                 status = lua_pcall(state, 0, LUA_MULTRET, 0);
             }
+        }
         }
     }
 
