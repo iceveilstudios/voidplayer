@@ -1,0 +1,49 @@
+name: Linux native Rust checks
+
+on:
+  push:
+    branches:
+      - experiment/linux-native-rust
+    paths:
+      - "linux-native/**"
+      - ".github/workflows/linux-native.yml"
+  pull_request:
+    paths:
+      - "linux-native/**"
+      - ".github/workflows/linux-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-linux:
+    name: Test and check Linux runtime
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install native development packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            libgtk-4-dev \
+            libadwaita-1-dev \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check formatting
+        run: cargo fmt --manifest-path linux-native/Cargo.toml -- --check
+
+      - name: Run domain tests
+        run: cargo test --manifest-path linux-native/Cargo.toml
+
+      - name: Check GTK and GStreamer integration
+        run: cargo check --manifest-path linux-native/Cargo.toml --features desktop

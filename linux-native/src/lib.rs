@@ -1,7 +1,10 @@
 //! Linux-native domain layer for VOID PLAYER.
 //!
-//! GTK/libadwaita and GStreamer integration is enabled through the `desktop`
-//! feature. The domain layer stays independently testable.
+//! The playlist and settings model can be tested without desktop libraries.
+//! Enable the `desktop` Cargo feature for GTK/libadwaita and GStreamer.
 
 pub mod library;
 pub mod model;
+
+#[cfg(feature = "desktop")]
+pub mod audio;

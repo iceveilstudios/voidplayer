@@ -38,11 +38,29 @@ but its reduced feature set is not the target.
 
 ## Current implementation
 
-The first Rust commit establishes toolkit-independent playlist and settings
-models, with tests for legacy repeat behavior, duplicate handling, selection,
-search and playlist navigation. GTK/GStreamer dependencies are optional until
-the desktop integration is introduced, allowing the domain layer to be tested
-without native desktop development packages.
+The Rust domain layer contains playlist navigation, duplicate handling,
+search, repeat behavior, and settings/session models compatible with the
+existing JSON field names.
+
+The optional `desktop` feature now includes a GStreamer `playbin` audio
+backend with open, play, pause, stop, volume, seeking, position/duration queries,
+and non-blocking end-of-stream/error polling. GTK4 and libadwaita dependencies
+remain optional until the actual desktop shell is connected.
+
+## Development checks
+
+Run the toolkit-independent tests:
+
+```bash
+cargo test --manifest-path linux-native/Cargo.toml
+```
+
+Compile the desktop integration (requires GTK4, libadwaita and GStreamer
+development packages from the Linux distribution):
+
+```bash
+cargo check --manifest-path linux-native/Cargo.toml --features desktop
+```
 
 No existing source files, Windows build files, or legacy Python reference files
-are removed or modified by this initial step.
+are removed or modified by this Linux-only work.
