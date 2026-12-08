@@ -84,7 +84,10 @@ impl DataStore {
         }
         session.current_index = session.current_index.min(session.tracks.len() - 1);
         if !session.current_path.is_empty()
-            && !session.tracks.iter().any(|track| track == &session.current_path)
+            && !session
+                .tracks
+                .iter()
+                .any(|track| track == &session.current_path)
         {
             session.current_path.clear();
         }
@@ -145,9 +148,12 @@ impl DataStore {
         if recent.len() > MAX_RECENT {
             recent.drain(..recent.len() - MAX_RECENT);
         }
-        self.write_json("recent_tracks.json", &RecentTracks {
-            tracks: recent.clone(),
-        })?;
+        self.write_json(
+            "recent_tracks.json",
+            &RecentTracks {
+                tracks: recent.clone(),
+            },
+        )?;
         Ok(recent)
     }
 
