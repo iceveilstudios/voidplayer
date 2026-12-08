@@ -65,6 +65,9 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(lua)
 
+# FFmpeg is built from source by vcpkg with LGPL-only features and static libraries.
+find_package(FFMPEG REQUIRED)
+
 set(LUA_SOURCE_DIR "${lua_SOURCE_DIR}/src")
 
 # Compile the Lua frontend into the executable instead of shipping loose scripts.
@@ -173,13 +176,20 @@ set_target_properties(void_engine PROPERTIES
 )
 
 # The new Lua executable uses a static copy of the native engine.
-add_library(void_engine_static STATIC ${VOID_ENGINE_SOURCES})
+add_library(void_engine_static STATIC
+    ${VOID_ENGINE_SOURCES}
+    native/void_ffmpeg_decoder.cpp
+)
 set_target_properties(void_engine_static PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     OUTPUT_NAME "void_engine_static"
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native/$<CONFIG>"
 )
 configure_void_engine(void_engine_static)
+target_compile_definitions(void_engine_static PRIVATE VOID_ENGINE_WITH_FFMPEG)
+target_include_directories(void_engine_static PRIVATE ${FFMPEG_INCLUDE_DIRS})
+target_link_directories(void_engine_static PRIVATE ${FFMPEG_LIBRARY_DIRS})
+target_link_libraries(void_engine_static PUBLIC ${FFMPEG_LIBRARIES})
 
 add_library(void_lua_runtime STATIC native/void_lua.cpp)
 target_include_directories(void_lua_runtime PRIVATE
