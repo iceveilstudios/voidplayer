@@ -179,7 +179,6 @@ int ve_load(ve_context* context, const char* utf8_path)
             ve_ffmpeg_data_source(decoded_source),
             MA_SOUND_FLAG_NO_SPATIALIZATION,
             NULL,
-            NULL,
             &context->sound
         );
         if (result != MA_SUCCESS) {
