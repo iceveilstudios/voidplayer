@@ -10,7 +10,7 @@ jobs:
   build-windows:
     name: Build Windows x64 executable
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
