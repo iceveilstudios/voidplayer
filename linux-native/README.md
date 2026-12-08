@@ -52,7 +52,7 @@ directory (`$XDG_DATA_HOME/Iceveil Studios/VOID Player`, or
 `~/.local/share/Iceveil Studios/VOID Player`). Writes use a temporary file
 and atomic rename. Session and recent-track restoration skip paths that no
 longer exist, and recent history is capped at 50 unique tracks. These storage
-operations are not yet connected to the GTK application lifecycle. 
+operations are not yet connected to the GTK application lifecycle.
 
 The initial GTK4/libadwaita application shell is now available with a
 multi-file picker, playlist selection, basic previous/next navigation,
