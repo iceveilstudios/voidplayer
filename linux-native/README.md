@@ -24,9 +24,9 @@ must account for all of these before it can replace the current Linux build:
 - [ ] Seek, duration and volume.
 - [ ] Shuffle, repeat-one and repeat-all.
 - [ ] Search, remove the current track, and clear the playlist.
-- [ ] Restore a previous session and save it on exit (JSON storage layer ready; UI lifecycle wiring pending).
-- [ ] Keep up to 50 recent tracks and offer to restore them (storage layer ready; UI wiring pending).
-- [ ] Persist theme, volume, shuffle and repeat preferences (storage layer ready; UI wiring pending).
+- [x] Restore a previous session and save it on exit (initial GTK lifecycle wiring).
+- [ ] Keep up to 50 recent tracks and offer to restore them (history is recorded on playback; restore UI pending).
+- [ ] Persist theme, volume, shuffle and repeat preferences (volume is wired; theme/shuffle/repeat UI wiring pending).
 - [ ] Read title, artist and album metadata, with a filename fallback.
 - [ ] Display embedded cover art and a fallback graphic.
 - [ ] Preserve the four existing themes until a separate visual redesign is agreed.
@@ -51,8 +51,10 @@ The persistence layer reads and writes the existing `settings.json`,
 directory (`$XDG_DATA_HOME/Iceveil Studios/VOID Player`, or
 `~/.local/share/Iceveil Studios/VOID Player`). Writes use a temporary file
 and atomic rename. Session and recent-track restoration skip paths that no
-longer exist, and recent history is capped at 50 unique tracks. These storage
-operations are not yet connected to the GTK application lifecycle.
+longer exist, and recent history is capped at 50 unique tracks. Session restore on startup, session save on queue/selection changes and window
+close, volume preference loading/saving, and recent-track recording on playback
+are now connected to the initial GTK application. The recent-history restore
+prompt and controls for theme, shuffle, and repeat remain pending.
 
 The initial GTK4/libadwaita application shell is now available with a
 multi-file picker, playlist selection, basic previous/next navigation,
