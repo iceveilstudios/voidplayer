@@ -82,6 +82,9 @@ fn build_window(application: &adw::Application) {
     add_button.add_css_class("suggested-action");
     header.pack_end(&add_button);
 
+    let search = gtk::SearchEntry::new();
+    search.set_placeholder_text(Some("Buscar músicas..."));
+
     let scroller = gtk::ScrolledWindow::new();
     scroller.set_vexpand(true);
     scroller.set_child(Some(&playlist));
@@ -95,12 +98,21 @@ fn build_window(application: &adw::Application) {
     let pause_button = gtk::Button::with_label("Pausar");
     let stop_button = gtk::Button::with_label("Parar");
     let next_button = gtk::Button::with_label("Próxima");
+    let shuffle_button = gtk::ToggleButton::with_label("Aleatório");
+    shuffle_button.set_active(settings.shuffle);
+    let repeat_button = gtk::Button::with_label("Repetição: Desligada");
+    let remove_button = gtk::Button::with_label("Remover");
+    let clear_button = gtk::Button::with_label("Limpar fila");
 
     controls.append(&previous_button);
     controls.append(&play_button);
     controls.append(&pause_button);
     controls.append(&stop_button);
     controls.append(&next_button);
+    controls.append(&shuffle_button);
+    controls.append(&repeat_button);
+    controls.append(&remove_button);
+    controls.append(&clear_button);
 
     let volume_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     volume_row.set_halign(gtk::Align::Center);
@@ -113,6 +125,7 @@ fn build_window(application: &adw::Application) {
     volume_row.append(&volume);
 
     root.append(&header);
+    root.append(&search);
     root.append(&scroller);
     root.append(&controls);
     root.append(&volume_row);
@@ -126,7 +139,7 @@ fn build_window(application: &adw::Application) {
         .content(&root)
         .build();
 
-    rebuild_playlist(&state.borrow().library, &playlist);
+    rebuild_playlist(&state.borrow().library, &playlist, "");
 
     let state_for_add = state.clone();
     let parent_for_add = window.clone();
@@ -166,7 +179,7 @@ fn build_window(application: &adw::Application) {
                         player.status.clone(),
                     )
                 };
-                rebuild_playlist(&library, &playlist);
+                rebuild_playlist(&library, &playlist, "");
                 status.set_text(&format!("{added} música(s) adicionada(s) à fila"));
                 if let Err(error) = save_session(&state_for_response) {
                     status.set_text(&format!("Fila atualizada, mas não foi salva: {error}"));
@@ -180,11 +193,97 @@ fn build_window(application: &adw::Application) {
     let state_for_selection = state.clone();
     playlist.connect_row_selected(move |_, row| {
         if let Some(row) = row {
-            let mut player = state_for_selection.borrow_mut();
-            player.library.set_current(row.index() as usize);
-            drop(player);
+            let index = row.widget_name().to_string().parse::<usize>().ok();
+            if let Some(index) = index {
+                let mut player = state_for_selection.borrow_mut();
+                player.library.set_current(index);
+                drop(player);
+            } else {
+                return;
+            }
             let _ = save_session(&state_for_selection);
         }
+    });
+
+    let state_for_search = state.clone();
+    let playlist_for_search = playlist.clone();
+    search.connect_search_changed(move |entry| {
+        let (library, playlist) = {
+            let player = state_for_search.borrow();
+            (player.library.clone(), playlist_for_search.clone())
+        };
+        rebuild_playlist(&library, &playlist, entry.text().as_str());
+    });
+
+    let state_for_remove = state.clone();
+    remove_button.connect_clicked(move |_| {
+        let selected = state_for_remove
+            .borrow()
+            .playlist
+            .selected_row()
+            .and_then(|row| row.widget_name().to_string().parse::<usize>().ok());
+        if let Some(index) = selected {
+            let (library, playlist, status) = {
+                let mut player = state_for_remove.borrow_mut();
+                player.library.remove(index);
+                (
+                    player.library.clone(),
+                    player.playlist.clone(),
+                    player.status.clone(),
+                )
+            };
+            rebuild_playlist(&library, &playlist, "");
+            let _ = save_session(&state_for_remove);
+            status.set_text("Música removida da fila");
+        }
+    });
+
+    let state_for_clear = state.clone();
+    clear_button.connect_clicked(move |_| {
+        let (audio, playlist, status) = {
+            let mut player = state_for_clear.borrow_mut();
+            player.library.clear();
+            (
+                player.audio.as_ref().map(|audio| audio.stop()),
+                player.playlist.clone(),
+                player.status.clone(),
+            )
+        };
+        let _ = audio;
+        rebuild_playlist(&Library::new(), &playlist, "");
+        let _ = save_session(&state_for_clear);
+        status.set_text("Fila limpa");
+    });
+
+    let state_for_shuffle = state.clone();
+    shuffle_button.connect_toggled(move |button| {
+        {
+            let mut player = state_for_shuffle.borrow_mut();
+            player.settings.shuffle = button.is_active();
+        }
+        let _ = save_settings(&state_for_shuffle);
+        let _ = save_session(&state_for_shuffle);
+    });
+
+    let state_for_repeat = state.clone();
+    repeat_button.connect_clicked(move |button| {
+        let label = {
+            let mut player = state_for_repeat.borrow_mut();
+            player.settings.repeat_mode = (player.settings.repeat_mode + 1) % 3;
+            match player.settings.repeat_mode {
+                1 => "Repetição: Uma música",
+                2 => "Repetição: Todas",
+                _ => "Repetição: Desligada",
+            }
+        };
+        button.set_label(label);
+        let _ = save_settings(&state_for_repeat);
+        let _ = save_session(&state_for_repeat);
+    });
+    repeat_button.set_label(match settings.repeat_mode {
+        1 => "Repetição: Uma música",
+        2 => "Repetição: Todas",
+        _ => "Repetição: Desligada",
     });
 
     let state_for_play = state.clone();
@@ -222,9 +321,19 @@ fn build_window(application: &adw::Application) {
     next_button.connect_clicked(move |_| {
         let index = {
             let player = state_for_next.borrow();
+            let shuffled = if player.settings.shuffle && player.library.tracks().len() > 1 {
+                let current = player.library.current_index().unwrap_or(0);
+                let candidate = gtk::glib::random_int_range(
+                    0,
+                    player.library.tracks().len() as i32 - 1,
+                ) as usize;
+                Some(if candidate >= current { candidate + 1 } else { candidate })
+            } else {
+                None
+            };
             player
                 .library
-                .next_index(false, player.settings.repeat(), None)
+                .next_index(false, player.settings.repeat(), shuffled)
         };
         if let Some(index) = index {
             select_and_play(&state_for_next, index);
@@ -266,15 +375,21 @@ fn build_window(application: &adw::Application) {
     window.present();
 }
 
-fn rebuild_playlist(library: &Library, playlist: &gtk::ListBox) {
+fn rebuild_playlist(library: &Library, playlist: &gtk::ListBox, query: &str) {
     while let Some(child) = playlist.first_child() {
         playlist.remove(&child);
     }
 
-    for path in library.tracks() {
-        let label = gtk::Label::new(Some(
-            &path.file_name().unwrap_or_default().to_string_lossy(),
-        ));
+    let query = query.trim().to_lowercase();
+    for (index, path) in library.tracks().iter().enumerate() {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if !query.is_empty()
+            && !name.to_lowercase().contains(&query)
+            && !path.to_string_lossy().to_lowercase().contains(&query)
+        {
+            continue;
+        }
+        let label = gtk::Label::new(Some(&name));
         label.set_xalign(0.0);
         label.set_margin_top(8);
         label.set_margin_bottom(8);
@@ -282,13 +397,21 @@ fn rebuild_playlist(library: &Library, playlist: &gtk::ListBox) {
         label.set_margin_end(10);
 
         let row = gtk::ListBoxRow::new();
+        row.set_widget_name(&index.to_string());
         row.set_child(Some(&label));
         playlist.append(&row);
     }
 
     if let Some(index) = library.current_index() {
-        if let Some(row) = playlist.row_at_index(index as i32) {
-            playlist.select_row(Some(&row));
+        let mut child = playlist.first_child();
+        while let Some(widget) = child {
+            if let Ok(row) = widget.clone().downcast::<gtk::ListBoxRow>() {
+                if row.widget_name().as_str() == index.to_string() {
+                    playlist.select_row(Some(&row));
+                    break;
+                }
+            }
+            child = widget.next_sibling();
         }
     }
 }
@@ -299,7 +422,7 @@ fn select_and_play(state: &Rc<RefCell<PlayerState>>, index: usize) {
         player.library.set_current(index);
         (player.library.clone(), player.playlist.clone())
     };
-    rebuild_playlist(&library, &playlist);
+    rebuild_playlist(&library, &playlist, "");
     let _ = save_session(state);
     play_current(state);
 }
