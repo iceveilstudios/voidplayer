@@ -2,7 +2,7 @@ if(NOT DEFINED LUA_ROOT OR NOT DEFINED OUTPUT)
     message(FATAL_ERROR "LUA_ROOT and OUTPUT are required")
 endif()
 
-file(GLOB_RECURSE LUA_FILES CONFIGURE_DEPENDS "${LUA_ROOT}/*.lua")
+file(GLOB_RECURSE LUA_FILES "${LUA_ROOT}/*.lua")
 if(NOT LUA_FILES)
     message(FATAL_ERROR "No Lua source files found in ${LUA_ROOT}")
 endif()
