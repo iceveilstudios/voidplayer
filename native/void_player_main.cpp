@@ -143,6 +143,15 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    // Initialize the native performance fallback before exposing it to Lua.
+    // The fallback tracks cache reservations; it does not allocate this budget.
+    constexpr int64_t cache_budget_bytes = 64LL * 1024LL * 1024LL;
+    if (vp_initialize(0, 2, cache_budget_bytes) != 0) {
+        std::fprintf(stderr, "VOID Player: could not initialize performance runtime.\n");
+        lua_close(state);
+        return 1;
+    }
+
     luaL_openlibs(state);
     void_lua_register(state);
     void_ui_register(state);
@@ -272,6 +281,7 @@ int main(int argc, char** argv)
         );
     }
 
+    vp_shutdown();
     lua_close(state);
 
     return status == LUA_OK ? 0 : 1;
