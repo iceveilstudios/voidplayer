@@ -42,6 +42,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist-lua | Out-Null
           Copy-Item build/native-engine/bin/Release/void-player.exe dist-lua/
+          New-Item -ItemType Directory -Force -Path "dist-lua/licenses" | Out-Null
+          Copy-Item licenses/FFmpeg-COPYING.LGPLv2.1, licenses/FFmpeg-NOTICE.md "dist-lua/licenses/"
 
       - name: Upload native Lua runtime
         uses: actions/upload-artifact@v5
