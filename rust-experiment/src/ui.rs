@@ -81,13 +81,19 @@ pub fn build_main_window(app: &adw::Application) {
     let window_for_open = window.clone();
 
     open_button.connect_clicked(move |_| {
-        let chooser = gtk::FileChooserNative::new(
+        // Use a GTK-managed dialog instead of FileChooserNative.
+        // Native dialogs may be routed through xdg-desktop-portal; on some
+        // XFCE setups that portal backend cancels directory enumeration.
+        let chooser = gtk::FileChooserDialog::new(
             Some("Abrir arquivo de áudio"),
             Some(&window_for_open),
             gtk::FileChooserAction::Open,
-            Some("Abrir"),
-            Some("Cancelar"),
+            &[
+                ("Cancelar", gtk::ResponseType::Cancel),
+                ("Abrir", gtk::ResponseType::Accept),
+            ],
         );
+        chooser.set_modal(true);
 
         let player = player_for_open.clone();
         let title = title_for_open.clone();
