@@ -10,7 +10,7 @@ jobs:
   build-linux:
     name: Build Linux x86_64 AppImage
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 120
 
     steps:
       - name: Check out source
