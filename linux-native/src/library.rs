@@ -26,7 +26,8 @@ impl Library {
     }
 
     pub fn current_track(&self) -> Option<&Path> {
-        self.current.and_then(|index| self.tracks.get(index).map(PathBuf::as_path))
+        self.current
+            .and_then(|index| self.tracks.get(index).map(PathBuf::as_path))
     }
 
     /// Add tracks without duplicates, preserving their original order.
@@ -137,7 +138,10 @@ mod tests {
     #[test]
     fn add_ignores_duplicates_and_selects_first_track() {
         let mut library = Library::new();
-        assert_eq!(library.add([path("a.ogg"), path("a.ogg"), path("b.ogg")]), 2);
+        assert_eq!(
+            library.add([path("a.ogg"), path("a.ogg"), path("b.ogg")]),
+            2
+        );
         assert_eq!(library.current_index(), Some(0));
         assert_eq!(library.tracks().len(), 2);
     }
@@ -155,7 +159,10 @@ mod tests {
     #[test]
     fn search_matches_filename_and_path_without_case_sensitivity() {
         let mut library = Library::new();
-        library.add([path("/music/Boards of Canada.ogg"), path("/audio/ambient.wav")]);
+        library.add([
+            path("/music/Boards of Canada.ogg"),
+            path("/audio/ambient.wav"),
+        ]);
 
         assert_eq!(library.search("BOARDS"), vec![0]);
         assert_eq!(library.search("ambient"), vec![1]);

@@ -131,7 +131,11 @@ impl SessionSnapshot {
         } else {
             self.current_index = self.current_index.min(self.tracks.len() - 1);
             if !self.current_path.is_empty() {
-                if let Some(index) = self.tracks.iter().position(|path| path == &self.current_path) {
+                if let Some(index) = self
+                    .tracks
+                    .iter()
+                    .position(|path| path == &self.current_path)
+                {
                     self.current_index = index;
                 } else {
                     self.current_path = self.tracks[self.current_index].clone();
