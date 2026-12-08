@@ -1,5 +1,8 @@
 #include "void_engine.h"
 #include "void_queue.h"
+#ifdef VOID_ENGINE_WITH_FFMPEG
+#include "void_ffmpeg_decoder.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +23,9 @@
 struct ve_context {
     ma_engine engine;
     ma_sound sound;
+#ifdef VOID_ENGINE_WITH_FFMPEG
+    ve_ffmpeg_source* ffmpeg_source;
+#endif
     ma_bool32 engine_ready;
     ma_bool32 sound_ready;
     ma_bool32 paused;
@@ -47,6 +53,12 @@ static void ve_release_sound(ve_context* context)
         ma_sound_uninit(&context->sound);
         context->sound_ready = MA_FALSE;
     }
+#ifdef VOID_ENGINE_WITH_FFMPEG
+    if (context->ffmpeg_source) {
+        ve_ffmpeg_close(context->ffmpeg_source);
+        context->ffmpeg_source = NULL;
+    }
+#endif
 
     context->paused = MA_FALSE;
     context->sample_rate = 0;
@@ -144,8 +156,42 @@ int ve_load(ve_context* context, const char* utf8_path)
     );
 
     if (result != MA_SUCCESS) {
+#ifdef VOID_ENGINE_WITH_FFMPEG
+        char ffmpeg_error[256] = {0};
+        ve_ffmpeg_source* decoded_source = ve_ffmpeg_open(
+            utf8_path,
+            ffmpeg_error,
+            sizeof(ffmpeg_error)
+        );
+        if (!decoded_source) {
+            snprintf(
+                context->last_error,
+                sizeof(context->last_error),
+                "Não foi possível decodificar este arquivo (miniaudio: %d; FFmpeg: %.160s)",
+                (int)result,
+                ffmpeg_error[0] ? ffmpeg_error : "decoder unavailable"
+            );
+            return 0;
+        }
+
+        result = ma_sound_init_from_data_source(
+            &context->engine,
+            ve_ffmpeg_data_source(decoded_source),
+            MA_SOUND_FLAG_NO_SPATIALIZATION,
+            NULL,
+            NULL,
+            &context->sound
+        );
+        if (result != MA_SUCCESS) {
+            ve_ffmpeg_close(decoded_source);
+            ve_set_error(context, "Não foi possível iniciar o decodificador FFmpeg", result);
+            return 0;
+        }
+        context->ffmpeg_source = decoded_source;
+#else
         ve_set_error(context, "Não foi possível decodificar este arquivo", result);
         return 0;
+#endif
     }
 
     context->sound_ready = MA_TRUE;
