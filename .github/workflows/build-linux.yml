@@ -99,6 +99,13 @@ jobs:
           cp -a vcpkg_installed/x64-linux/lib "$compliance/ffmpeg-libraries"
           cp -a vcpkg_installed/x64-linux/include "$compliance/ffmpeg-headers"
           cp -a "$RUNNER_TEMP/vcpkg/ports/ffmpeg" "$compliance/vcpkg-ffmpeg-port"
+          cp -a cmake "$compliance/project-cmake"
+          mkdir -p "$compliance/application-libraries"
+          find build/native-engine -type f -name '*.a' -print0 | while IFS= read -r -d '' library; do
+            relative="${library#build/native-engine/}"
+            mkdir -p "$compliance/application-libraries/$(dirname "$relative")"
+            cp "$library" "$compliance/application-libraries/$relative"
+          done
           cp licenses/FFmpeg-COPYING.LGPLv2.1 licenses/FFmpeg-NOTICE.md "$compliance/"
           cp CMakeLists.txt vcpkg.json vcpkg-configuration.json "$compliance/"
           find build/native-engine -type f -name '*.o' -print0 | while IFS= read -r -d '' object; do
