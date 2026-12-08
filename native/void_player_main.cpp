@@ -124,7 +124,7 @@ int embedded_lua_searcher(lua_State* state)
 
     const auto* file = find_embedded_lua(path);
     if (!file) {
-        lua_pushfstring(state, "\\n\\tno embedded Lua module '%s'", module_name);
+        lua_pushfstring(state, "\n\tno embedded Lua module '%s'", module_name);
         return 1;
     }
 
