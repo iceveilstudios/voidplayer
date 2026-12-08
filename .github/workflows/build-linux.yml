@@ -87,6 +87,46 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Prepare FFmpeg LGPL relinking materials
+        run: |
+          set -euo pipefail
+          compliance="ffmpeg-lgpl-compliance"
+          mkdir -p "$compliance/application-objects"
+          source_root="$RUNNER_TEMP/vcpkg/buildtrees/ffmpeg/src"
+          ffmpeg_source="$(find "$source_root" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -n "$ffmpeg_source"
+          cp -a "$ffmpeg_source" "$compliance/ffmpeg-source"
+          cp -a vcpkg_installed/x64-linux/lib "$compliance/ffmpeg-libraries"
+          cp -a vcpkg_installed/x64-linux/include "$compliance/ffmpeg-headers"
+          cp -a "$RUNNER_TEMP/vcpkg/ports/ffmpeg" "$compliance/vcpkg-ffmpeg-port"
+          cp licenses/FFmpeg-COPYING.LGPLv2.1 licenses/FFmpeg-NOTICE.md "$compliance/"
+          cp CMakeLists.txt vcpkg.json vcpkg-configuration.json "$compliance/"
+          find build/native-engine -type f -name '*.o' -print0 | while IFS= read -r -d '' object; do
+            relative="${object#build/native-engine/}"
+            mkdir -p "$compliance/application-objects/$(dirname "$relative")"
+            cp "$object" "$compliance/application-objects/$relative"
+          done
+          cat > "$compliance/BUILD-INFO.txt" <<'EOF'
+          VOID PLAYER Linux x86_64 static FFmpeg relinking materials
+          FFmpeg version: 9.1
+          vcpkg baseline: b108317a9117d36182ce050ddd3ffba94dd2b7c6
+          Triplet: x64-linux
+          CMake configuration: Release
+          FFmpeg features: avcodec, avformat, swresample; GPL and nonfree features not selected.
+          Configure: cmake -S . -B build/native-engine -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-linux
+          Build: cmake --build build/native-engine --config Release --parallel 2
+          The application object files, FFmpeg static libraries, headers, patched FFmpeg source and vcpkg port patches are included to support relinking with a modified FFmpeg library under LGPLv2.1+.
+          EOF
+          tar -czf VOID-PLAYER-FFmpeg-LGPL-relink-linux-x86_64.tar.gz "$compliance"
+
+      - name: Upload FFmpeg LGPL relinking materials
+        uses: actions/upload-artifact@v5
+        with:
+          name: VOID-PLAYER-FFmpeg-LGPL-relink-linux-x86_64
+          path: VOID-PLAYER-FFmpeg-LGPL-relink-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Verify native library
         run: |
           engine_so="build/native-engine/native/Release/libvoid_engine.so"
