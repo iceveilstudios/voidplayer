@@ -62,8 +62,17 @@ jobs:
           $ffmpegSource = Get-ChildItem -Path $sourceRoot -Directory | Select-Object -First 1
           if (-not $ffmpegSource) { throw "Patched FFmpeg source was not found in vcpkg buildtrees." }
           Copy-Item $ffmpegSource.FullName "$compliance/ffmpeg-source" -Recurse
-          Copy-Item "vcpkg_installed/x64-windows-static-md/lib" "$compliance/ffmpeg-libraries" -Recurse
-          Copy-Item "vcpkg_installed/x64-windows-static-md/include" "$compliance/ffmpeg-headers" -Recurse
+          $installedRoot = "build/native-engine/vcpkg_installed/x64-windows-static-md"
+          $ffmpegLibDir = Join-Path $installedRoot "lib"
+          $ffmpegIncludeDir = Join-Path $installedRoot "include"
+          if (-not (Test-Path $ffmpegLibDir -PathType Container)) {
+            throw "FFmpeg library directory was not found: $ffmpegLibDir"
+          }
+          if (-not (Test-Path $ffmpegIncludeDir -PathType Container)) {
+            throw "FFmpeg include directory was not found: $ffmpegIncludeDir"
+          }
+          Copy-Item $ffmpegLibDir "$compliance/ffmpeg-libraries" -Recurse
+          Copy-Item $ffmpegIncludeDir "$compliance/ffmpeg-headers" -Recurse
           Copy-Item "$env:RUNNER_TEMP/vcpkg/ports/ffmpeg" "$compliance/vcpkg-ffmpeg-port" -Recurse
           Copy-Item "cmake" "$compliance/project-cmake" -Recurse
           New-Item -ItemType Directory -Force -Path "$compliance/application-libraries" | Out-Null
