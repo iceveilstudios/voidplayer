@@ -70,16 +70,16 @@ set(LUA_SOURCE_DIR "${lua_SOURCE_DIR}/src")
 # Compile the Lua frontend into the executable instead of shipping loose scripts.
 file(GLOB_RECURSE VOID_LUA_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lua/*.lua")
 set(VOID_EMBEDDED_LUA_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/void_embedded_lua.h")
-execute_process(
+add_custom_command(
+    OUTPUT "${VOID_EMBEDDED_LUA_HEADER}"
     COMMAND "${CMAKE_COMMAND}"
         "-DLUA_ROOT=${CMAKE_CURRENT_SOURCE_DIR}/lua"
         "-DOUTPUT=${VOID_EMBEDDED_LUA_HEADER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedLua.cmake"
-    RESULT_VARIABLE VOID_LUA_EMBED_RESULT
+    DEPENDS ${VOID_LUA_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedLua.cmake"
+    COMMENT "Embedding the Lua frontend into VOID Player"
+    VERBATIM
 )
-if(NOT VOID_LUA_EMBED_RESULT EQUAL 0)
-    message(FATAL_ERROR "Failed to embed the Lua frontend")
-endif()
 
 
 set(LUA_SOURCES
@@ -203,6 +203,7 @@ add_executable(void-player
 target_compile_features(void-player PRIVATE cxx_std_17)
 target_compile_definitions(void-player PRIVATE VOID_PLAYER_VERSION="0.1.0")
 target_include_directories(void-player PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_sources(void-player PRIVATE "${VOID_EMBEDDED_LUA_HEADER}")
 target_link_libraries(void-player PRIVATE
     void_ui_runtime
     void_lua_runtime
