@@ -1,7 +1,4 @@
-//! Initial GTK4/libadwaita desktop shell for the Linux-native player.
-//!
-//! This first UI slice connects multi-file selection and queue navigation to
-//! the platform-independent library and the GStreamer playback backend.
+//! GTK4/libadwaita desktop shell for the Linux-native player.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -12,10 +9,14 @@ use gtk::prelude::*;
 
 use crate::audio::AudioPlayer;
 use crate::library::Library;
+use crate::model::{PlayerSettings, SessionSnapshot};
+use crate::persistence::DataStore;
 
 struct PlayerState {
     library: Library,
     audio: Option<AudioPlayer>,
+    store: Option<DataStore>,
+    settings: PlayerSettings,
     playlist: gtk::ListBox,
     status: gtk::Label,
 }
@@ -38,10 +39,32 @@ fn build_window(application: &adw::Application) {
     status.set_xalign(0.0);
     status.add_css_class("dim-label");
 
+    let store = DataStore::discover().ok();
+    let settings = store
+        .as_ref()
+        .and_then(|store| store.load_settings().ok())
+        .unwrap_or_default()
+        .normalized();
+
+    let mut library = Library::new();
+    let restored_session = store
+        .as_ref()
+        .and_then(|store| store.load_session().ok().flatten());
+    if let Some(session) = restored_session.as_ref() {
+        library.add(session.tracks.iter().map(PathBuf::from));
+        library.set_current(session.current_index);
+    }
+
     let audio = AudioPlayer::new().ok();
+    if let Some(audio) = audio.as_ref() {
+        audio.set_volume(settings.volume);
+    }
+
     let state = Rc::new(RefCell::new(PlayerState {
-        library: Library::new(),
+        library,
         audio,
+        store,
+        settings: settings.clone(),
         playlist: playlist.clone(),
         status: status.clone(),
     }));
@@ -83,7 +106,7 @@ fn build_window(application: &adw::Application) {
     volume_row.set_halign(gtk::Align::Center);
     let volume_label = gtk::Label::new(Some("Volume"));
     let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
-    volume.set_value(0.70);
+    volume.set_value(settings.volume);
     volume.set_size_request(180, -1);
     volume.set_draw_value(false);
     volume_row.append(&volume_label);
@@ -102,6 +125,8 @@ fn build_window(application: &adw::Application) {
         .default_height(560)
         .content(&root)
         .build();
+
+    rebuild_playlist(&state.borrow().library, &playlist);
 
     let state_for_add = state.clone();
     let parent_for_add = window.clone();
@@ -143,6 +168,9 @@ fn build_window(application: &adw::Application) {
                 };
                 rebuild_playlist(&library, &playlist);
                 status.set_text(&format!("{added} música(s) adicionada(s) à fila"));
+                if let Err(error) = save_session(&state_for_response) {
+                    status.set_text(&format!("Fila atualizada, mas não foi salva: {error}"));
+                }
             }
             dialog.destroy();
         });
@@ -154,6 +182,8 @@ fn build_window(application: &adw::Application) {
         if let Some(row) = row {
             let mut player = state_for_selection.borrow_mut();
             player.library.set_current(row.index() as usize);
+            drop(player);
+            let _ = save_session(&state_for_selection);
         }
     });
 
@@ -194,7 +224,7 @@ fn build_window(application: &adw::Application) {
             let player = state_for_next.borrow();
             player
                 .library
-                .next_index(false, crate::model::RepeatMode::Off, None)
+                .next_index(false, player.settings.repeat(), None)
         };
         if let Some(index) = index {
             select_and_play(&state_for_next, index);
@@ -203,17 +233,32 @@ fn build_window(application: &adw::Application) {
 
     let state_for_volume = state.clone();
     volume.connect_value_changed(move |scale| {
-        let player = state_for_volume.borrow();
-        if let Some(audio) = player.audio.as_ref() {
-            audio.set_volume(scale.value());
+        {
+            let mut player = state_for_volume.borrow_mut();
+            player.settings.volume = scale.value();
+            if let Some(audio) = player.audio.as_ref() {
+                audio.set_volume(scale.value());
+            }
         }
+        let _ = save_settings(&state_for_volume);
+    });
+
+    let state_for_close = state.clone();
+    window.connect_close_request(move |_| {
+        let result = save_all(&state_for_close);
+        if let Err(error) = result {
+            let player = state_for_close.borrow();
+            player.status.set_text(&format!("Erro ao salvar sessão: {error}"));
+        }
+        gtk::glib::Propagation::Proceed
     });
 
     if state.borrow().audio.is_none() {
-        state
-            .borrow()
-            .status
-            .set_text("GStreamer indisponível: a interface abriu sem áudio");
+        status.set_text("GStreamer indisponível: a interface abriu sem áudio");
+    } else if restored_session.is_some() {
+        status.set_text("Sessão anterior restaurada");
+    } else if state.borrow().store.is_none() {
+        status.set_text("Armazenamento de dados indisponível; sessão não será salva");
     }
 
     window.present();
@@ -253,30 +298,103 @@ fn select_and_play(state: &Rc<RefCell<PlayerState>>, index: usize) {
         (player.library.clone(), player.playlist.clone())
     };
     rebuild_playlist(&library, &playlist);
+    let _ = save_session(state);
     play_current(state);
 }
 
 fn play_current(state: &Rc<RefCell<PlayerState>>) {
-    let player = state.borrow();
-    let Some(path) = player.library.current_track().map(PathBuf::from) else {
-        player
-            .status
-            .set_text("Adicione uma música à fila primeiro");
-        return;
+    let (path, audio, status, store) = {
+        let player = state.borrow();
+        (
+            player.library.current_track().map(PathBuf::from),
+            player.audio.as_ref().map(|_| ()),
+            player.status.clone(),
+            player.store.clone(),
+        )
     };
-    let Some(audio) = player.audio.as_ref() else {
-        player.status.set_text("Backend de áudio indisponível");
+    let Some(path) = path else {
+        status.set_text("Adicione uma música à fila primeiro");
         return;
     };
 
-    let uri = gtk::gio::File::for_path(&path).uri().to_string();
-    if let Err(error) = audio.open_uri(&uri).and_then(|()| audio.play()) {
-        player.status.set_text(&error);
+    let result = {
+        let player = state.borrow();
+        match player.audio.as_ref() {
+            Some(audio) => {
+                let uri = gtk::gio::File::for_path(&path).uri().to_string();
+                audio.open_uri(&uri).and_then(|()| audio.play())
+            }
+            None => Err("Backend de áudio indisponível".to_owned()),
+        }
+    };
+
+    if let Err(error) = result {
+        status.set_text(&error);
         return;
     }
 
-    player.status.set_text(&format!(
+    status.set_text(&format!(
         "Reproduzindo: {}",
         path.file_name().unwrap_or_default().to_string_lossy()
     ));
+
+    if let Some(store) = store {
+        if let Err(error) = store.save_recent([&path]) {
+            status.set_text(&format!("Reproduzindo; falha ao salvar histórico: {error}"));
+        }
+    }
+    let _ = audio;
+    let _ = save_session(state);
+}
+
+fn save_session(state: &Rc<RefCell<PlayerState>>) -> Result<(), String> {
+    let (store, snapshot) = {
+        let player = state.borrow();
+        let tracks = player
+            .library
+            .tracks()
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        let current_index = player.library.current_index().unwrap_or(0);
+        let current_path = player
+            .library
+            .current_track()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        (
+            player.store.clone(),
+            SessionSnapshot {
+                tracks,
+                current_index,
+                current_path,
+                shuffle: player.settings.shuffle,
+                repeat_enabled: player.settings.repeat_mode != 0,
+                repeat_mode: player.settings.repeat_mode,
+                theme: player.settings.theme_name.clone(),
+                ..SessionSnapshot::default()
+            },
+        )
+    };
+
+    if let Some(store) = store {
+        store.save_session(&snapshot)?;
+    }
+    Ok(())
+}
+
+fn save_settings(state: &Rc<RefCell<PlayerState>>) -> Result<(), String> {
+    let (store, settings) = {
+        let player = state.borrow();
+        (player.store.clone(), player.settings.clone())
+    };
+    if let Some(store) = store {
+        store.save_settings(&settings)?;
+    }
+    Ok(())
+}
+
+fn save_all(state: &Rc<RefCell<PlayerState>>) -> Result<(), String> {
+    save_session(state)?;
+    save_settings(state)
 }
