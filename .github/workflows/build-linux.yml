@@ -34,11 +34,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Check out pinned vcpkg
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout b108317a9117d36182ce050ddd3ffba94dd2b7c6
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+
       - name: Configure native VOID Engine
         run: |
           cmake -S . -B build/native-engine \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-linux
 
       - name: Compile native engine and Lua runtime
         run: cmake --build build/native-engine --config Release --parallel 2
@@ -70,7 +78,6 @@ jobs:
         run: |
           mkdir -p dist-lua
           cp build/native-engine/bin/Release/void-player dist-lua/
-          cp -R lua dist-lua/
 
       - name: Upload native Lua runtime
         uses: actions/upload-artifact@v5
