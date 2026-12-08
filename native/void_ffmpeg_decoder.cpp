@@ -12,6 +12,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -113,8 +114,12 @@ bool decode_more(ve_ffmpeg_source* s)
             if (converted > 0) {
                 int skip = 0;
                 if (s->frame->best_effort_timestamp != AV_NOPTS_VALUE) {
+                    int64_t frame_timestamp = s->frame->best_effort_timestamp;
+                    if (s->stream->start_time != AV_NOPTS_VALUE) {
+                        frame_timestamp -= s->stream->start_time;
+                    }
                     const int64_t start = av_rescale_q(
-                        s->frame->best_effort_timestamp,
+                        frame_timestamp,
                         s->stream->time_base,
                         AVRational{1, OUTPUT_RATE}
                     );
