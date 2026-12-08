@@ -164,7 +164,7 @@ set(VOID_ENGINE_SOURCES
 )
 
 # Keep the shared library until the old Python frontend is fully migrated.
-add_library(void_engine SHARED ${VOID_ENGINE_SOURCES})
+add_library(void_engine SHARED EXCLUDE_FROM_ALL ${VOID_ENGINE_SOURCES})
 target_compile_definitions(void_engine PRIVATE VOID_ENGINE_BUILD VOID_ENGINE_SHARED)
 configure_void_engine(void_engine)
 
@@ -188,7 +188,7 @@ set_target_properties(void_engine_static PROPERTIES
 configure_void_engine(void_engine_static)
 target_compile_definitions(void_engine_static PRIVATE VOID_ENGINE_WITH_FFMPEG)
 target_include_directories(void_engine_static PRIVATE ${FFMPEG_INCLUDE_DIRS})
-target_link_directories(void_engine_static PRIVATE ${FFMPEG_LIBRARY_DIRS})
+target_link_directories(void_engine_static PUBLIC ${FFMPEG_LIBRARY_DIRS})
 target_link_libraries(void_engine_static PUBLIC ${FFMPEG_LIBRARIES})
 
 add_library(void_lua_runtime STATIC native/void_lua.cpp)
@@ -206,7 +206,7 @@ target_include_directories(void_ui_runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/native"
     ${FFMPEG_INCLUDE_DIRS}
 )
-target_link_directories(void_ui_runtime PRIVATE ${FFMPEG_LIBRARY_DIRS})
+target_link_directories(void_ui_runtime PUBLIC ${FFMPEG_LIBRARY_DIRS})
 target_compile_features(void_ui_runtime PRIVATE cxx_std_17)
 target_link_libraries(void_ui_runtime PUBLIC
     void_lua
