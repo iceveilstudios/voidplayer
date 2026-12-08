@@ -31,7 +31,7 @@ When a track has no embedded artwork, VOID PLAYER uses its default red accent.
 
 ## Lua desktop migration
 
-The new native desktop frontend is being built with embedded Lua 5.4 and SDL3. Lua owns the screen layout, playlist interactions, playback controls and application flow. A small C++ SDL3 bridge provides window creation, rendering, mouse input and native multi-file dialogs. SDL3 is pinned to release 3.4.22 and linked statically into the new executable.
+The new native desktop frontend is being built with embedded Lua 5.4, SDL3 and a statically linked FFmpeg audio-decoding fallback. Lua owns the screen layout, playlist interactions, playback controls and application flow. A small C++ SDL3 bridge provides window creation, rendering, mouse input and native multi-file dialogs. SDL3 is pinned to release 3.4.22 and linked statically into the new executable.
 
 The first Lua screen includes a local audio file picker, playlist selection, play/pause, previous/next, seeking, volume, shuffle, repeat and a blue/red accent switch. The current rendering layer uses SDL's built-in debug bitmap font as a lightweight first pass; a dedicated production font and the remaining library features are follow-up work.
 
@@ -39,7 +39,7 @@ The Python + PySide6 application is deprecated and retained as a legacy implemen
 
 ## Architecture
 
-The **VOID Engine** uses C for the miniaudio playback layer and C++ for the internal queue-navigation logic. The C layer handles audio output, decoding, seeking and playback state. The C++ layer handles next/previous selection, shuffle and repeat decisions.
+The **VOID Engine** uses C for the miniaudio playback layer and C++ for the internal queue-navigation logic. The C layer handles audio output, playback state and the existing miniaudio decoders. The native Lua executable also links an FFmpeg-backed streaming decoder as a fallback for formats outside miniaudio’s built-in decoder set. The C++ layer handles next/previous selection, shuffle and repeat decisions.
 
 The deprecated Python layer contains the previous PySide6 interface, local history, session persistence and artwork/metadata processing. These features are being migrated to Lua; Python is retained as legacy code and receives no new application features. Python communicates with the native engine through the same small C API exposed by a DLL/shared library and loaded with ctypes. The C++ implementation stays behind that boundary, so the Python API and ctypes integration do not need C++ changes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
 
@@ -210,7 +210,7 @@ Richer metadata display, visualizers, lyrics, global shortcuts and system-tray i
 
 ## Third-party components
 
-The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms. The new runtime embeds [Lua 5.4.9](https://www.lua.org/ftp/) from the official source archive, pinned by SHA-256 and distributed under the Lua license. The desktop UI uses [SDL3](https://github.com/libsdl-org/SDL), pinned to release 3.4.22 and distributed under the zlib license.
+The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms. The native Lua executable also links [FFmpeg](https://ffmpeg.org), version 9.1, through the pinned vcpkg baseline. Only the LGPL-compatible FFmpeg components are enabled; GPL and nonfree features are not selected. See `licenses/FFmpeg-NOTICE.md` and `licenses/FFmpeg-COPYING.LGPLv2.1`. Because this build statically links FFmpeg, its matching relinking-materials archive must accompany every distributed native executable. The new runtime embeds [Lua 5.4.9](https://www.lua.org/ftp/) from the official source archive, pinned by SHA-256 and distributed under the Lua license. The desktop UI uses [SDL3](https://github.com/libsdl-org/SDL), pinned to release 3.4.22 and distributed under the zlib license.
 
 ## License
 
