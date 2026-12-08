@@ -63,6 +63,14 @@ jobs:
           Copy-Item "vcpkg_installed/x64-windows-static-md/lib" "$compliance/ffmpeg-libraries" -Recurse
           Copy-Item "vcpkg_installed/x64-windows-static-md/include" "$compliance/ffmpeg-headers" -Recurse
           Copy-Item "$env:RUNNER_TEMP/vcpkg/ports/ffmpeg" "$compliance/vcpkg-ffmpeg-port" -Recurse
+          Copy-Item "cmake" "$compliance/project-cmake" -Recurse
+          New-Item -ItemType Directory -Force -Path "$compliance/application-libraries" | Out-Null
+          Get-ChildItem "build/native-engine" -Recurse -Filter *.lib | ForEach-Object {
+            $relative = [System.IO.Path]::GetRelativePath((Resolve-Path "build/native-engine").Path, $_.FullName)
+            $destination = Join-Path "$compliance/application-libraries" $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+            Copy-Item $_.FullName $destination
+          }
           Copy-Item "licenses/FFmpeg-COPYING.LGPLv2.1" "$compliance/"
           Copy-Item "licenses/FFmpeg-NOTICE.md" "$compliance/"
           Copy-Item "CMakeLists.txt", "vcpkg.json", "vcpkg-configuration.json" "$compliance/"
