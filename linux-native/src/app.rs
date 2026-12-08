@@ -248,7 +248,9 @@ fn build_window(application: &adw::Application) {
         let result = save_all(&state_for_close);
         if let Err(error) = result {
             let player = state_for_close.borrow();
-            player.status.set_text(&format!("Erro ao salvar sessão: {error}"));
+            player
+                .status
+                .set_text(&format!("Erro ao salvar sessão: {error}"));
         }
         gtk::glib::Propagation::Proceed
     });
