@@ -260,7 +260,7 @@ int main(int argc, char** argv)
             install_embedded_lua_searcher(state);
             const auto* main_script = find_embedded_lua("main.lua");
             if (!main_script) {
-                std::fprintf(stderr, "VOID Player: embedded lua/main.lua is missing.\\n");
+                std::fprintf(stderr, "VOID Player: embedded lua/main.lua is missing.\n");
                 status = LUA_ERRFILE;
             } else {
                 status = luaL_loadbuffer(
