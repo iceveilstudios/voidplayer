@@ -16,22 +16,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Check out pinned vcpkg
-        uses: actions/checkout@v5
-        with:
-          repository: microsoft/vcpkg
-          ref: b108317a9117d36182ce050ddd3ffba94dd2b7c6
-          path: ${{ runner.temp }}/vcpkg
-
-      - name: Bootstrap vcpkg
+      - name: Install pinned vcpkg
         shell: pwsh
-        run: ${{ runner.temp }}/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git "$env:RUNNER_TEMP/vcpkg"
+          git -C "$env:RUNNER_TEMP/vcpkg" checkout b108317a9117d36182ce050ddd3ffba94dd2b7c6
+          & "$env:RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
 
       - name: Configure native VOID Engine
-        run: >
-          cmake -S . -B build/native-engine -A x64
-          -DCMAKE_TOOLCHAIN_FILE="${{ runner.temp }}/vcpkg/scripts/buildsystems/vcpkg.cmake"
-          -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+        shell: pwsh
+        run: |
+          cmake -S . -B build/native-engine -A x64 -DCMAKE_TOOLCHAIN_FILE="$env:RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
 
       - name: Compile native engine and Lua runtime
         run: cmake --build build/native-engine --config Release --parallel 2
@@ -55,6 +50,49 @@ jobs:
           path: dist-lua/**
           if-no-files-found: error
           retention-days: 14
+
+      - name: Prepare FFmpeg LGPL relinking materials
+        shell: pwsh
+        run: |
+          $compliance = "ffmpeg-lgpl-compliance"
+          New-Item -ItemType Directory -Force -Path "$compliance/application-objects" | Out-Null
+          $sourceRoot = "$env:RUNNER_TEMP/vcpkg/buildtrees/ffmpeg/src"
+          $ffmpegSource = Get-ChildItem -Path $sourceRoot -Directory | Select-Object -First 1
+          if (-not $ffmpegSource) { throw "Patched FFmpeg source was not found in vcpkg buildtrees." }
+          Copy-Item $ffmpegSource.FullName "$compliance/ffmpeg-source" -Recurse
+          Copy-Item "vcpkg_installed/x64-windows-static-md/lib" "$compliance/ffmpeg-libraries" -Recurse
+          Copy-Item "vcpkg_installed/x64-windows-static-md/include" "$compliance/ffmpeg-headers" -Recurse
+          Copy-Item "$env:RUNNER_TEMP/vcpkg/ports/ffmpeg" "$compliance/vcpkg-ffmpeg-port" -Recurse
+          Copy-Item "licenses/FFmpeg-COPYING.LGPLv2.1" "$compliance/"
+          Copy-Item "licenses/FFmpeg-NOTICE.md" "$compliance/"
+          Copy-Item "CMakeLists.txt", "vcpkg.json", "vcpkg-configuration.json" "$compliance/"
+          $buildRoot = (Resolve-Path "build/native-engine").Path
+          Get-ChildItem $buildRoot -Recurse -Filter *.obj | ForEach-Object {
+            $relative = [System.IO.Path]::GetRelativePath($buildRoot, $_.FullName)
+            $destination = Join-Path "$compliance/application-objects" $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+            Copy-Item $_.FullName $destination
+          }
+          @"
+          VOID PLAYER Windows x64 static FFmpeg relinking materials
+          FFmpeg version: 9.1
+          vcpkg baseline: b108317a9117d36182ce050ddd3ffba94dd2b7c6
+          Triplet: x64-windows-static-md
+          CMake configuration: Release
+          FFmpeg features: avcodec, avformat, swresample; GPL and nonfree features not selected.
+          Configure: cmake -S . -B build/native-engine -A x64 -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          Build: cmake --build build/native-engine --config Release --parallel 2
+          The application object files, FFmpeg static libraries, headers, patched FFmpeg source and vcpkg port patches are included to support relinking with a modified FFmpeg library under LGPLv2.1+.
+          "@ | Set-Content "$compliance/BUILD-INFO.txt"
+          Compress-Archive -Path "$compliance/*" -DestinationPath "VOID-PLAYER-FFmpeg-LGPL-relink-windows-x64.zip" -Force
+
+      - name: Upload FFmpeg LGPL relinking materials
+        uses: actions/upload-artifact@v5
+        with:
+          name: VOID-PLAYER-FFmpeg-LGPL-relink-windows-x64
+          path: VOID-PLAYER-FFmpeg-LGPL-relink-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Set up Python
         uses: actions/setup-python@v6
