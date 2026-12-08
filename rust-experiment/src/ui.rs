@@ -98,9 +98,8 @@ pub fn build_main_window(app: &adw::Application) {
         chooser.connect_response(move |dialog, response| {
             if response == gtk::ResponseType::Accept {
                 if let Some(file) = dialog.file() {
-                    if let Some(uri) = file.uri() {
-                        let uri = uri.to_string();
-                        match player::open(&player, &uri) {
+                    let uri = file.uri().to_string();
+                    match player::open(&player, &uri) {
                             Ok(()) => match player::play(&player) {
                                 Ok(()) => {
                                     let name = file
@@ -115,10 +114,9 @@ pub fn build_main_window(app: &adw::Application) {
                                 Err(error) => {
                                     status.set_label(&format!("Falha ao iniciar reprodução: {error}"));
                                 }
-                            },
-                            Err(error) => {
-                                status.set_label(&format!("Falha ao abrir arquivo: {error}"));
-                            }
+                        },
+                        Err(error) => {
+                            status.set_label(&format!("Falha ao abrir arquivo: {error}"));
                         }
                     }
                 }
