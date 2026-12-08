@@ -1,8 +1,5 @@
 #include "void_engine.h"
 #include "void_queue.h"
-#ifdef VOID_ENGINE_WITH_FFMPEG
-#include "void_ffmpeg_decoder.h"
-#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +16,10 @@
 
 #undef STB_VORBIS_HEADER_ONLY
 #include "extras/stb_vorbis.c"
+
+#ifdef VOID_ENGINE_WITH_FFMPEG
+#include "void_ffmpeg_decoder.h"
+#endif
 
 struct ve_context {
     ma_engine engine;
