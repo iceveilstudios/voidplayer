@@ -131,10 +131,18 @@ fn build_window(application: &adw::Application) {
                     }
                 }
 
-                let mut player = state_for_response.borrow_mut();
-                let added = player.library.add(paths);
-                rebuild_playlist(&player.library, &player.playlist);
-                player.status.set_text(&format!(
+                let (added, library, playlist, status) = {
+                    let mut player = state_for_response.borrow_mut();
+                    let added = player.library.add(paths);
+                    (
+                        added,
+                        player.library.clone(),
+                        player.playlist.clone(),
+                        player.status.clone(),
+                    )
+                };
+                rebuild_playlist(&library, &playlist);
+                status.set_text(&format!(
                     "{added} música(s) adicionada(s) à fila"
                 ));
             }
@@ -242,11 +250,12 @@ fn rebuild_playlist(library: &Library, playlist: &gtk::ListBox) {
 }
 
 fn select_and_play(state: &Rc<RefCell<PlayerState>>, index: usize) {
-    {
+    let (library, playlist) = {
         let mut player = state.borrow_mut();
         player.library.set_current(index);
-        rebuild_playlist(&player.library, &player.playlist);
-    }
+        (player.library.clone(), player.playlist.clone())
+    };
+    rebuild_playlist(&library, &playlist);
     play_current(state);
 }
 
