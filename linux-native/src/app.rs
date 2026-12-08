@@ -303,11 +303,10 @@ fn select_and_play(state: &Rc<RefCell<PlayerState>>, index: usize) {
 }
 
 fn play_current(state: &Rc<RefCell<PlayerState>>) {
-    let (path, audio, status, store) = {
+    let (path, status, store) = {
         let player = state.borrow();
         (
             player.library.current_track().map(PathBuf::from),
-            player.audio.as_ref().map(|_| ()),
             player.status.clone(),
             player.store.clone(),
         )
@@ -343,7 +342,6 @@ fn play_current(state: &Rc<RefCell<PlayerState>>) {
             status.set_text(&format!("Reproduzindo; falha ao salvar histórico: {error}"));
         }
     }
-    let _ = audio;
     let _ = save_session(state);
 }
 
