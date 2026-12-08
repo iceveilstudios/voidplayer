@@ -18,11 +18,10 @@ extern "C" {
 #include <limits>
 #include <new>
 
-namespace {
 constexpr int OUTPUT_RATE = 48000;
 constexpr int OUTPUT_CHANNELS = 2;
 
-struct ffmpeg_source {
+struct ve_ffmpeg_source {
     ma_data_source_base base{};
     bool source_initialized = false;
     AVFormatContext* format = nullptr;
@@ -45,7 +44,8 @@ struct ffmpeg_source {
     char error[256]{};
 };
 
-void set_error(ffmpeg_source* s, const char* message, int code = 0)
+namespace {
+void set_error(ve_ffmpeg_source* s, const char* message, int code = 0)
 {
     if (code == 0) {
         std::snprintf(s->error, sizeof(s->error), "%s", message ? message : "FFmpeg error");
@@ -56,7 +56,7 @@ void set_error(ffmpeg_source* s, const char* message, int code = 0)
     std::snprintf(s->error, sizeof(s->error), "%s: %s", message ? message : "FFmpeg error", detail);
 }
 
-void release(ffmpeg_source* s)
+void release(ve_ffmpeg_source* s)
 {
     if (!s) return;
     if (s->source_initialized) {
@@ -71,7 +71,7 @@ void release(ffmpeg_source* s)
     delete s;
 }
 
-bool reserve_output(ffmpeg_source* s, int frames)
+bool reserve_output(ve_ffmpeg_source* s, int frames)
 {
     if (frames <= s->output_capacity) return true;
     if (frames <= 0 || frames > std::numeric_limits<int>::max() / (OUTPUT_CHANNELS * static_cast<int>(sizeof(float)))) return false;
@@ -83,7 +83,7 @@ bool reserve_output(ffmpeg_source* s, int frames)
     return true;
 }
 
-bool decode_more(ffmpeg_source* s)
+bool decode_more(ve_ffmpeg_source* s)
 {
     s->output_frames = 0;
     s->output_offset = 0;
@@ -191,7 +191,7 @@ bool decode_more(ffmpeg_source* s)
 
 ma_result read_frames(ma_data_source* data, void* out, ma_uint64 count, ma_uint64* read)
 {
-    auto* s = reinterpret_cast<ffmpeg_source*>(data);
+    auto* s = reinterpret_cast<ve_ffmpeg_source*>(data);
     if (read) *read = 0;
     if (!s) return MA_INVALID_ARGS;
     auto* destination = static_cast<float*>(out);
@@ -281,14 +281,11 @@ const ma_data_source_vtable vtable = {
 };
 } // namespace
 
-struct ve_ffmpeg_source { ffmpeg_source implementation; };
-
 extern "C" ve_ffmpeg_source* ve_ffmpeg_open(const char* path, char* error, size_t error_capacity)
 {
     if (!path || !path[0]) return nullptr;
-    auto* handle = new (std::nothrow) ve_ffmpeg_source();
-    if (!handle) return nullptr;
-    auto* s = &handle->implementation;
+    auto* s = new (std::nothrow) ve_ffmpeg_source();
+    if (!s) return nullptr;
 
     int result = avformat_open_input(&s->format, path, nullptr, nullptr);
     if (result < 0) { set_error(s, "FFmpeg could not open this file", result); goto fail; }
@@ -349,7 +346,7 @@ extern "C" ve_ffmpeg_source* ve_ffmpeg_open(const char* path, char* error, size_
         if (result != MA_SUCCESS) { set_error(s, "Could not initialize miniaudio data source", result); goto fail; }
         s->source_initialized = true;
     }
-    return handle;
+    return s;
 
 fail:
     if (error && error_capacity) std::snprintf(error, error_capacity, "%s", s->error[0] ? s->error : "FFmpeg decoder initialization failed");
@@ -359,10 +356,10 @@ fail:
 
 extern "C" ma_data_source* ve_ffmpeg_data_source(ve_ffmpeg_source* source)
 {
-    return source ? reinterpret_cast<ma_data_source*>(&source->implementation.base) : nullptr;
+    return source ? reinterpret_cast<ma_data_source*>(&source->base) : nullptr;
 }
 
 extern "C" void ve_ffmpeg_close(ve_ffmpeg_source* source)
 {
-    if (source) release(&source->implementation);
+    if (source) release(source);
 }
