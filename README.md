@@ -67,7 +67,7 @@ Build the Lua runtime with the same CMake commands below. The executable is gene
 - Windows: `build/native-engine/bin/Release/void-player.exe`
 - Linux: `build/native-engine/bin/Release/void-player`
 
-The Lua frontend is compiled into the executable as embedded resources, so the distributed runtime does not need a `lua/` folder beside the binary. The `lua/` directory remains in the repository as editable source and is embedded again whenever the project is rebuilt. A custom Lua script path can still be passed explicitly for development. Use `--version` to print the runtime version. Use `--check-runtime` to test the native runtime modules and performance exports. The Windows and Linux workflows remain manual and compile the runtime; the packaged desktop artifacts remain on the existing Python interface until the GUI migration is complete.
+The Lua frontend is compiled into the executable as embedded resources, so the distributed runtime does not need a `lua/` folder beside the binary. The native Lua target also uses statically linked FFmpeg libraries; distribute the matching `VOID-PLAYER-FFmpeg-LGPL-relink-*` compliance artifact alongside each native executable so users receive the corresponding LGPL materials. The `lua/` directory remains in the repository as editable source and is embedded again whenever the project is rebuilt. A custom Lua script path can still be passed explicitly for development. Use `--version` to print the runtime version. Use `--check-runtime` to test the native runtime modules and performance exports. The Windows and Linux workflows remain manual and compile the runtime; the packaged desktop artifacts remain on the existing Python interface until the GUI migration is complete.
 
 ## Requirements
 
@@ -90,8 +90,13 @@ For building the native runtime:
 From the repository root:
 
 ```powershell
-cmake -S . -B build/native-engine -A x64
-cmake --build build/native-engine --config Release
+# Bootstrap vcpkg once, then point CMake at that checkout.
+git clone https://github.com/microsoft/vcpkg.git C:/vcpkg
+git -C C:/vcpkg checkout b108317a9117d36182ce050ddd3ffba94dd2b7c6
+C:/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+
+cmake -S . -B build/native-engine -A x64 -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+cmake --build build/native-engine --config Release --parallel 2
 ```
 
 The DLL is generated at:
@@ -114,7 +119,12 @@ The Windows GitHub Actions workflow performs these steps and packages the legacy
 From the repository root:
 
 ```bash
-cmake -S . -B build/native-engine -DCMAKE_BUILD_TYPE=Release
+# Bootstrap vcpkg once, then point CMake at that checkout.
+git clone https://github.com/microsoft/vcpkg.git ~/vcpkg
+git -C ~/vcpkg checkout b108317a9117d36182ce050ddd3ffba94dd2b7c6
+~/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+
+cmake -S . -B build/native-engine -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=~/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-linux
 cmake --build build/native-engine --config Release --parallel 2
 ```
 
