@@ -142,9 +142,7 @@ fn build_window(application: &adw::Application) {
                     )
                 };
                 rebuild_playlist(&library, &playlist);
-                status.set_text(&format!(
-                    "{added} música(s) adicionada(s) à fila"
-                ));
+                status.set_text(&format!("{added} música(s) adicionada(s) à fila"));
             }
             dialog.destroy();
         });
@@ -194,7 +192,9 @@ fn build_window(application: &adw::Application) {
     next_button.connect_clicked(move |_| {
         let index = {
             let player = state_for_next.borrow();
-            player.library.next_index(false, crate::model::RepeatMode::Off, None)
+            player
+                .library
+                .next_index(false, crate::model::RepeatMode::Off, None)
         };
         if let Some(index) = index {
             select_and_play(&state_for_next, index);
@@ -226,10 +226,7 @@ fn rebuild_playlist(library: &Library, playlist: &gtk::ListBox) {
 
     for path in library.tracks() {
         let label = gtk::Label::new(Some(
-            &path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy(),
+            &path.file_name().unwrap_or_default().to_string_lossy(),
         ));
         label.set_xalign(0.0);
         label.set_margin_top(8);
@@ -262,7 +259,9 @@ fn select_and_play(state: &Rc<RefCell<PlayerState>>, index: usize) {
 fn play_current(state: &Rc<RefCell<PlayerState>>) {
     let player = state.borrow();
     let Some(path) = player.library.current_track().map(PathBuf::from) else {
-        player.status.set_text("Adicione uma música à fila primeiro");
+        player
+            .status
+            .set_text("Adicione uma música à fila primeiro");
         return;
     };
     let Some(audio) = player.audio.as_ref() else {
