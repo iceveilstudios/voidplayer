@@ -142,7 +142,7 @@ function M.load_session()
         tracks = tracks,
         current = index + 1,
         shuffle = data.shuffle == true,
-        repeat_mode = math.max(0, math.min(2, tonumber(data.repeat_mode) or (data.repeat == true and 1 or 0))),
+        repeat_mode = math.max(0, math.min(2, tonumber(data.repeat_mode) or (data["repeat"] == true and 1 or 0))),
         theme = type(data.theme) == "string" and data.theme or "dark-blue"
     }
 end
@@ -175,7 +175,7 @@ function M.save_session(state)
         current_index = current_index,
         current_path = current_path or "",
         shuffle = state.shuffle == true,
-        repeat = repeat_mode ~= 0,
+        ["repeat"] = repeat_mode ~= 0,
         repeat_mode = repeat_mode,
         theme = state.theme_name or "dark-blue"
     })
