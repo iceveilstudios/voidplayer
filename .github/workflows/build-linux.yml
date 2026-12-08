@@ -78,6 +78,8 @@ jobs:
         run: |
           mkdir -p dist-lua
           cp build/native-engine/bin/Release/void-player dist-lua/
+          mkdir -p dist-lua/licenses
+          cp licenses/FFmpeg-COPYING.LGPLv2.1 licenses/FFmpeg-NOTICE.md dist-lua/licenses/
 
       - name: Upload native Lua runtime
         uses: actions/upload-artifact@v5
