@@ -5,6 +5,7 @@
 
 pub mod library;
 pub mod model;
+pub mod persistence;
 
 #[cfg(feature = "desktop")]
 pub mod audio;

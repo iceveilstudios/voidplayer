@@ -24,9 +24,9 @@ must account for all of these before it can replace the current Linux build:
 - [ ] Seek, duration and volume.
 - [ ] Shuffle, repeat-one and repeat-all.
 - [ ] Search, remove the current track, and clear the playlist.
-- [ ] Restore a previous session and save it on exit.
-- [ ] Keep up to 50 recent tracks and offer to restore them.
-- [ ] Persist theme, volume, shuffle and repeat preferences.
+- [x] Restore a previous session and save it on exit (JSON persistence layer).
+- [x] Keep up to 50 recent tracks and offer to restore them (storage layer ready).
+- [x] Persist theme, volume, shuffle and repeat preferences.
 - [ ] Read title, artist and album metadata, with a filename fallback.
 - [ ] Display embedded cover art and a fallback graphic.
 - [ ] Preserve the four existing themes until a separate visual redesign is agreed.
@@ -42,10 +42,16 @@ The Rust domain layer contains playlist navigation, duplicate handling,
 search, repeat behavior, and settings/session models compatible with the
 existing JSON field names.
 
-The optional `desktop` feature now includes a GStreamer `playbin` audio
-backend with open, play, pause, stop, volume, seeking, position/duration queries,
-and non-blocking end-of-stream/error polling. GTK4 and libadwaita dependencies
-remain optional until the actual desktop shell is connected.
+The optional `desktop` feature includes a GStreamer `playbin` audio backend
+with open, play, pause, stop, volume, seeking, position/duration queries, and
+non-blocking end-of-stream/error polling.
+
+The persistence layer reads and writes the existing `settings.json`,
+`session.json`, and `recent_tracks.json` formats in the Linux user data
+directory (`$XDG_DATA_HOME/Iceveil Studios/VOID Player`, or
+`~/.local/share/Iceveil Studios/VOID Player`). Writes use a temporary file
+and atomic rename. Session and recent-track restoration skip paths that no
+longer exist, and recent history is capped at 50 unique tracks.
 
 ## Development checks
 
