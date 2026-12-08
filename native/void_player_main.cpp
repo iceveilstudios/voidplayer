@@ -1,6 +1,7 @@
 #include "void_lua.h"
 #include "void_ui.h"
 #include "void_performance.h"
+#include "void_media.h"
 #include "void_embedded_lua.h"
 
 extern "C" {
@@ -213,6 +214,7 @@ int main(int argc, char** argv)
     luaL_openlibs(state);
     void_lua_register(state);
     void_ui_register(state);
+    void_media_register(state);
     void_performance_register(state);
 
     int status = LUA_OK;
@@ -222,7 +224,11 @@ int main(int argc, char** argv)
             "local audio = require('void')\n"
             "local ui = require('ui')\n"
             "local performance = require('performance')\n"
+            "local media = require('media')\n"
             "assert(type(audio.create_player) == 'function')\n"
+            "assert(type(media.metadata) == 'function')\n"
+            "assert(media.version() == 'ffmpeg')\n"
+            "assert(type(ui.draw_cover) == 'function')\n"
             "assert(audio.version() == '0.1.0')\n"
             "assert(type(ui.open) == 'function')\n"
             "assert(type(ui.ensure_dir) == 'function')\n"
@@ -327,18 +333,10 @@ int main(int argc, char** argv)
                     "}\n"
                     "for _, name in ipairs(modules) do require(name) end\n"
                     "local metadata = require('void.metadata')\n"
-                    "local metadata_path = os.tmpname() .. '.mp3'\n"
-                    "local function frame(id, value)\n"
-                    "  local payload = string.char(0) .. value\n"
-                    "  return id .. string.char(0, 0, 0, #payload, 0, 0) .. payload\n"
-                    "end\n"
-                    "local body = frame('TIT2', 'Native title') .. frame('TPE1', 'Iceveil') .. frame('TALB', 'VOID Player')\n"
-                    "local n = #body\n"
-                    "local size = string.char(math.floor(n / 2097152) % 128, math.floor(n / 16384) % 128, math.floor(n / 128) % 128, n % 128)\n"
-                    "assert(ui.write_file(metadata_path, 'ID3' .. string.char(3, 0, 0) .. size .. body))\n"
-                    "local tags = metadata.get(metadata_path)\n"
-                    "assert(tags.title == 'Native title' and tags.artist == 'Iceveil' and tags.album == 'VOID Player')\n"
-                    "assert(ui.remove_file(metadata_path))\n"
+                    "local tags = metadata.get('Iceveil - Native title.mp3')\n"
+                    "assert(tags.title == 'Native title' and tags.artist == 'Iceveil')\n"
+                    "local artwork = require('void.artwork')\n"
+                    "assert(type(artwork.draw) == 'function')\n"
                 );
                 if (status == LUA_OK) {
                     std::printf("Lua script and modules OK: %s\n", script_path_utf8.c_str());

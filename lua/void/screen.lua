@@ -2,6 +2,7 @@ local util = require("void.util")
 local playlist = require("void.playlist")
 local library = require("void.library")
 local theme_module = require("void.theme")
+local artwork = require("void.artwork")
 
 local M = {}
 
@@ -125,16 +126,21 @@ function M.draw(ui, state, theme, mx, my, clicked, width, height)
     local cover_x = cx + math.floor((cw - cover) / 2)
     local cover_y = 180
 
-    rect(cover_x, cover_y, cover, cover, {9, 13, 21})
-    rect(cover_x + 12, cover_y + 12, cover - 24, cover - 24, palette.dark)
-    rect(cover_x + 24, cover_y + 24, cover - 48, cover - 48, {15, 21, 32})
-    text(cover_x + 37, cover_y + cover * 0.36, "VOID", 3, white)
-    text(cover_x + 39, cover_y + cover * 0.55, "PLAYER", 2, palette.accent)
+    local has_cover = current > 0
+        and artwork.draw(ui, tracks[current], cover_x, cover_y, cover, cover)
 
-    for i = 0, 5 do
-        local bar_height = 8 + ((i * 17 + #tracks * 7) % 40)
-        rect(cover_x + 28 + i * 19,
-            cover_y + cover - 22 - bar_height, 9, bar_height, palette.accent)
+    if not has_cover then
+        rect(cover_x, cover_y, cover, cover, {9, 13, 21})
+        rect(cover_x + 12, cover_y + 12, cover - 24, cover - 24, palette.dark)
+        rect(cover_x + 24, cover_y + 24, cover - 48, cover - 48, {15, 21, 32})
+        text(cover_x + 37, cover_y + cover * 0.36, "VOID", 3, white)
+        text(cover_x + 39, cover_y + cover * 0.55, "PLAYER", 2, palette.accent)
+
+        for i = 0, 5 do
+            local bar_height = 8 + ((i * 17 + #tracks * 7) % 40)
+            rect(cover_x + 28 + i * 19,
+                cover_y + cover - 22 - bar_height, 9, bar_height, palette.accent)
+        end
     end
 
     local title_y = cover_y + cover + 16

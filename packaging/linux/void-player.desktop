@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=VOID PLAYER
 Comment=Offline desktop music player
-Exec=Void-Player %U
+Exec=void-player %U
 Icon=void-player
 Terminal=false
 Type=Application

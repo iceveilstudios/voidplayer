@@ -198,12 +198,21 @@ target_include_directories(void_lua_runtime PRIVATE
 target_compile_features(void_lua_runtime PRIVATE cxx_std_17)
 target_link_libraries(void_lua_runtime PUBLIC void_lua void_engine_static)
 
-add_library(void_ui_runtime STATIC native/void_ui.cpp)
+add_library(void_ui_runtime STATIC
+    native/void_ui.cpp
+    native/void_media.cpp
+)
 target_include_directories(void_ui_runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/native"
+    ${FFMPEG_INCLUDE_DIRS}
 )
+target_link_directories(void_ui_runtime PRIVATE ${FFMPEG_LIBRARY_DIRS})
 target_compile_features(void_ui_runtime PRIVATE cxx_std_17)
-target_link_libraries(void_ui_runtime PUBLIC void_lua SDL3::SDL3-static)
+target_link_libraries(void_ui_runtime PUBLIC
+    void_lua
+    SDL3::SDL3-static
+    ${FFMPEG_LIBRARIES}
+)
 
 add_executable(void-player
     native/void_player_main.cpp
@@ -211,7 +220,7 @@ add_executable(void-player
     native/void_performance_fallback.cpp
 )
 target_compile_features(void-player PRIVATE cxx_std_17)
-target_compile_definitions(void-player PRIVATE VOID_PLAYER_VERSION="0.1.0")
+target_compile_definitions(void-player PRIVATE VOID_PLAYER_VERSION="0.5.0")
 target_include_directories(void-player PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_sources(void-player PRIVATE "${VOID_EMBEDDED_LUA_HEADER}")
 target_link_libraries(void-player PRIVATE

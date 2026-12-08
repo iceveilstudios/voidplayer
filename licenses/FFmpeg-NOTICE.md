@@ -2,7 +2,7 @@
 
 VOID PLAYER's native Lua executable incorporates FFmpeg 9.1 libraries, built by the pinned vcpkg baseline in `vcpkg-configuration.json`.
 
-The build uses the FFmpeg `avcodec`, `avformat` and `swresample` components. The vcpkg manifest disables default features and does not enable FFmpeg's GPL or nonfree features. FFmpeg is licensed primarily under LGPL version 2.1 or later; see [FFmpeg's legal page](https://www.ffmpeg.org/legal.html) and the accompanying `FFmpeg-COPYING.LGPLv2.1`.
+The build uses the FFmpeg `avcodec`, `avformat`, `swresample` and `swscale` components. The vcpkg manifest disables default features and does not enable FFmpeg's GPL or nonfree features. FFmpeg is licensed primarily under LGPL version 2.1 or later; see [FFmpeg's legal page](https://www.ffmpeg.org/legal.html) and the accompanying `FFmpeg-COPYING.LGPLv2.1`.
 
 Because VOID PLAYER statically links these libraries, a distributable native build must be accompanied by the matching LGPL relinking materials: the exact FFmpeg source used by the build (including vcpkg patches), the static FFmpeg libraries and the application's relocatable object files, plus the build information. The manual Windows and Linux workflows publish these materials as a separate compliance artifact. Do not publish or distribute the native executable without its corresponding compliance materials.
 

@@ -1,4 +1,4 @@
-name: Build VOID PLAYER (Windows)
+name: Build VOID PLAYER (Windows, Lua)
 
 on:
   workflow_dispatch:
@@ -37,19 +37,19 @@ jobs:
           ./build/native-engine/bin/Release/void-player.exe --check-runtime
           ./build/native-engine/bin/Release/void-player.exe --check-script lua/main.lua
 
-      - name: Stage native Lua runtime
+      - name: Stage native VOID Player executable
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist-lua | Out-Null
-          Copy-Item build/native-engine/bin/Release/void-player.exe dist-lua/
-          New-Item -ItemType Directory -Force -Path "dist-lua/licenses" | Out-Null
-          Copy-Item licenses/FFmpeg-COPYING.LGPLv2.1, licenses/FFmpeg-NOTICE.md "dist-lua/licenses/"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item build/native-engine/bin/Release/void-player.exe dist/
+          New-Item -ItemType Directory -Force -Path "dist/licenses" | Out-Null
+          Copy-Item licenses/FFmpeg-COPYING.LGPLv2.1, licenses/FFmpeg-NOTICE.md "dist/licenses/"
 
-      - name: Upload native Lua runtime
+      - name: Upload Windows executable
         uses: actions/upload-artifact@v5
         with:
-          name: VOID-PLAYER-Lua-windows-x64
-          path: dist-lua/**
+          name: VOID-PLAYER-windows-x64
+          path: dist/**
           if-no-files-found: error
           retention-days: 14
 
@@ -89,7 +89,7 @@ jobs:
           vcpkg baseline: b108317a9117d36182ce050ddd3ffba94dd2b7c6
           Triplet: x64-windows-static-md
           CMake configuration: Release
-          FFmpeg features: avcodec, avformat, swresample; GPL and nonfree features not selected.
+          FFmpeg features: avcodec, avformat, swresample, swscale; GPL and nonfree features not selected.
           Configure: cmake -S . -B build/native-engine -A x64 -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           Build: cmake --build build/native-engine --config Release --parallel 2
           The application object files, FFmpeg static libraries, headers, patched FFmpeg source and vcpkg port patches are included to support relinking with a modified FFmpeg library under LGPLv2.1+.
@@ -104,32 +104,3 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-          architecture: "x64"
-
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-          python -m pip install pyinstaller
-
-      - name: Package Windows application
-        shell: pwsh
-        run: |
-          $engineDll = "build/native-engine/native/Release/void_engine.dll"
-          if (-not (Test-Path $engineDll)) {
-            throw "VOID Engine DLL was not generated: $engineDll"
-          }
-
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name "VOID-PLAYER" --add-binary "$engineDll;void_player/native" --collect-all PySide6.QtMultimedia --collect-all mutagen main.py
-
-      - name: Upload Windows executable
-        uses: actions/upload-artifact@v5
-        with:
-          name: VOID-PLAYER-windows-x64
-          path: dist/VOID-PLAYER.exe
-          if-no-files-found: error
-          retention-days: 14

@@ -1,4 +1,5 @@
 #include "void_ui.h"
+#include "void_media.h"
 
 #include <SDL3/SDL.h>
 extern "C" {
@@ -7,11 +8,13 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <system_error>
 #include <vector>
 
@@ -36,6 +39,24 @@ float mouse_wheel = 0.0f;
 std::string text_input_buffer;
 std::mutex dialog_mutex;
 std::vector<std::string> selected_files;
+
+struct artwork_cache_entry {
+    SDL_Texture* texture = nullptr;
+    std::int64_t modified = 0;
+    std::uint64_t last_used = 0;
+    bool attempted = false;
+};
+
+std::unordered_map<std::string, artwork_cache_entry> artwork_cache;
+std::uint64_t artwork_clock = 0;
+
+void clear_artwork_cache()
+{
+    for (auto& item : artwork_cache) {
+        if (item.second.texture) SDL_DestroyTexture(item.second.texture);
+    }
+    artwork_cache.clear();
+}
 
 std::filesystem::path path_from_utf8(const char* value)
 {
@@ -138,6 +159,7 @@ int ui_close(lua_State*)
     }
     text_input_active = false;
     text_input_buffer.clear();
+    clear_artwork_cache();
 
     if (renderer_handle) {
         SDL_DestroyRenderer(renderer_handle);
@@ -587,6 +609,103 @@ int ui_rename_file(lua_State* state)
     return 1;
 }
 
+
+int ui_draw_cover(lua_State* state)
+{
+    if (!renderer_handle) {
+        lua_pushboolean(state, 0);
+        return 1;
+    }
+
+    const char* raw_path = luaL_checkstring(state, 1);
+    const float x = static_cast<float>(luaL_checknumber(state, 2));
+    const float y = static_cast<float>(luaL_checknumber(state, 3));
+    const float width = static_cast<float>(luaL_checknumber(state, 4));
+    const float height = static_cast<float>(luaL_checknumber(state, 5));
+    if (width <= 0.0f || height <= 0.0f) {
+        lua_pushboolean(state, 0);
+        return 1;
+    }
+
+    const std::string path(raw_path);
+    std::error_code file_error;
+    const auto modified_time = std::filesystem::last_write_time(
+        path_from_utf8(raw_path), file_error
+    );
+    const std::int64_t modified = file_error
+        ? 0
+        : static_cast<std::int64_t>(modified_time.time_since_epoch().count());
+
+    auto found = artwork_cache.find(path);
+    if (found != artwork_cache.end() && found->second.modified != modified) {
+        if (found->second.texture) SDL_DestroyTexture(found->second.texture);
+        artwork_cache.erase(found);
+        found = artwork_cache.end();
+    }
+
+    if (found == artwork_cache.end()) {
+        found = artwork_cache.emplace(path, artwork_cache_entry{}).first;
+        found->second.modified = modified;
+    }
+
+    artwork_cache_entry& entry = found->second;
+    entry.last_used = ++artwork_clock;
+
+    if (!entry.attempted) {
+        entry.attempted = true;
+        std::vector<std::uint8_t> pixels;
+        int image_width = 0;
+        int image_height = 0;
+
+        if (void_media_decode_cover(path, pixels, image_width, image_height)) {
+            entry.texture = SDL_CreateTexture(
+                renderer_handle,
+                SDL_PIXELFORMAT_RGBA32,
+                SDL_TEXTUREACCESS_STATIC,
+                image_width,
+                image_height
+            );
+            if (entry.texture) {
+                if (!SDL_UpdateTexture(
+                    entry.texture,
+                    nullptr,
+                    pixels.data(),
+                    image_width * 4
+                )) {
+                    SDL_DestroyTexture(entry.texture);
+                    entry.texture = nullptr;
+                } else {
+                    SDL_SetTextureScaleMode(entry.texture, SDL_SCALEMODE_LINEAR);
+                    SDL_SetTextureBlendMode(entry.texture, SDL_BLENDMODE_BLEND);
+                }
+            }
+        }
+    }
+
+    if (entry.texture) {
+        const SDL_FRect destination{x, y, width, height};
+        SDL_RenderTexture(renderer_handle, entry.texture, nullptr, &destination);
+    }
+
+    if (artwork_cache.size() > 24) {
+        auto oldest = artwork_cache.end();
+        for (auto item = artwork_cache.begin(); item != artwork_cache.end(); ++item) {
+            if (item == found) continue;
+            if (oldest == artwork_cache.end() ||
+                item->second.last_used < oldest->second.last_used) {
+                oldest = item;
+            }
+        }
+        if (oldest != artwork_cache.end()) {
+            if (oldest->second.texture) SDL_DestroyTexture(oldest->second.texture);
+            artwork_cache.erase(oldest);
+        }
+    }
+
+    lua_pushboolean(state, entry.texture != nullptr);
+    return 1;
+}
+
 int ui_version(lua_State* state)
 {
     lua_pushliteral(state, "SDL3");
@@ -620,6 +739,7 @@ const luaL_Reg ui_functions[] = {
     {"file_exists", ui_file_exists},
     {"remove_file", ui_remove_file},
     {"rename_file", ui_rename_file},
+    {"draw_cover", ui_draw_cover},
     {"version", ui_version},
     {nullptr, nullptr}
 };
