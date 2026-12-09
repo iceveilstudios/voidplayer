@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - experiment/linux-native-rust
+      - experiment/void-novo-ui
     paths:
       - "linux-native/**"
       - ".github/workflows/linux-native.yml"
