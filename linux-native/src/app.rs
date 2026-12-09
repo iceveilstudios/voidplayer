@@ -504,7 +504,7 @@ fn apply_theme(theme: &str) {
     }
 }
 
-fn choose_files(parent: &adw::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
+fn choose_files(parent: &gtk::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
     let dialog = gtk::FileChooserDialog::new(
         Some("Adicionar arquivos de áudio"),
         Some(parent),
@@ -549,7 +549,7 @@ fn choose_files(parent: &adw::ApplicationWindow, state: &Rc<RefCell<PlayerState>
     dialog.show();
 }
 
-fn choose_folder(parent: &adw::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
+fn choose_folder(parent: &gtk::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
     let dialog = gtk::FileChooserDialog::new(
         Some("Adicionar pasta de músicas"),
         Some(parent),
