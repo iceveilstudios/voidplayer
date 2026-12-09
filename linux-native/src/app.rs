@@ -122,11 +122,11 @@ fn build_window(application: &adw::Application) {
     root.set_margin_start(22);
     root.set_margin_end(22);
 
-    let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    header.add_css_class("brand-header");
+    let header = gtk::HeaderBar::new();
+    header.add_css_class("void-titlebar");
+    header.set_show_title_buttons(true);
     let brand = gtk::Label::new(Some("V O I D   P L A Y E R"));
     brand.set_xalign(0.0);
-    brand.set_hexpand(true);
     brand.add_css_class("brand");
     let sidebar_toggle = gtk::Button::with_label("☰");
     sidebar_toggle.add_css_class("header-button");
@@ -134,9 +134,9 @@ fn build_window(application: &adw::Application) {
     let settings_button = gtk::Button::with_label("⚙");
     settings_button.add_css_class("header-button");
     settings_button.set_tooltip_text(Some("Mostrar / ocultar ajustes rápidos"));
-    header.append(&brand);
-    header.append(&sidebar_toggle);
-    header.append(&settings_button);
+    header.pack_start(&brand);
+    header.pack_end(&settings_button);
+    header.pack_end(&sidebar_toggle);
 
     let divider = gtk::Separator::new(gtk::Orientation::Horizontal);
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 20);
@@ -248,8 +248,11 @@ fn build_window(application: &adw::Application) {
         .title("VOID PLAYER")
         .default_width(920)
         .default_height(760)
+        .decorated(true)
+        .resizable(true)
         .content(&root)
         .build();
+    window.set_titlebar(Some(&header));
 
     rebuild_playlist(&state.borrow().library, &playlist, "");
     refresh_track_panel(&state, None);
@@ -454,6 +457,7 @@ fn install_style() {
 
 const CSS: &str = r#"
 .void-root { background: #090910; color: #F1EDF0; }
+.void-titlebar { background: #090910; color: #F1EDF0; border: 0; box-shadow: none; padding: 4px 10px; }
 .brand-header { padding: 6px 2px 14px 2px; }
 .header-button { min-width: 38px; min-height: 38px; padding: 6px; font-size: 17px; }
 .player-panel { padding: 10px 18px; }
