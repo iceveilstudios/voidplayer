@@ -69,6 +69,7 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           ARCH: x86_64
+          LINUXDEPLOY_OUTPUT_APP_NAME: VOID-Player
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.local/bin"
@@ -76,14 +77,10 @@ jobs:
             https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
             -o "$HOME/.local/bin/linuxdeploy"
           curl -L --fail --retry 3 \
-            https://github.com/linuxdeploy/linuxdeploy-plugin-gtk/releases/download/continuous/linuxdeploy-plugin-gtk.sh \
-            -o "$HOME/.local/bin/linuxdeploy-plugin-gtk.sh"
-          curl -L --fail --retry 3 \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
-            -o "$HOME/.local/bin/appimagetool"
+            https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh \
+            -o "$HOME/.local/bin/linuxdeploy-plugin-gtk"
           chmod +x "$HOME/.local/bin/linuxdeploy" \
-            "$HOME/.local/bin/linuxdeploy-plugin-gtk.sh" \
-            "$HOME/.local/bin/appimagetool"
+            "$HOME/.local/bin/linuxdeploy-plugin-gtk"
           export PATH="$HOME/.local/bin:$PATH"
 
           desktop-file-validate packaging/appimage/void-player.desktop
@@ -91,9 +88,9 @@ jobs:
             --executable linux-native/target/release/void-player-linux \
             --desktop-file packaging/appimage/void-player.desktop \
             --icon-file packaging/appimage/void-player.svg \
-            --plugin gtk
+            --plugin gtk \
+            --output appimage
 
-          appimagetool AppDir VOID-Player-x86_64.AppImage
           chmod +x VOID-Player-x86_64.AppImage
 
       - name: Upload VOID Player AppImage
