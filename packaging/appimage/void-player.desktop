@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=VOID Player
+Comment=Minimal music player by Iceveil Studios
+Exec=void-player-linux
+TryExec=void-player-linux
+Icon=void-player
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=com.iceveilstudios.VoidPlayer
