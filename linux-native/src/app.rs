@@ -596,8 +596,16 @@ fn collect_audio_files(directory: &Path, paths: &mut Vec<PathBuf>) {
                 .map(|extension| {
                     matches!(
                         extension.to_ascii_lowercase().as_str(),
-                        "mp3" | "ogg" | "oga" | "flac" | "wav" | "m4a" | "aac" | "opus"
-                            | "aiff" | "wma"
+                        "mp3"
+                            | "ogg"
+                            | "oga"
+                            | "flac"
+                            | "wav"
+                            | "m4a"
+                            | "aac"
+                            | "opus"
+                            | "aiff"
+                            | "wma"
                     )
                 })
                 .unwrap_or(false);
