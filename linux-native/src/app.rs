@@ -163,7 +163,9 @@ fn build_window(application: &adw::Application) {
     add_button.add_css_class("open-button");
     let add_folder_button = gtk::Button::with_label("▣  ADICIONAR PASTA");
     add_folder_button.add_css_class("open-button");
-    let add_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let add_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    add_button.set_hexpand(true);
+    add_folder_button.set_hexpand(true);
     add_actions.append(&add_button);
     add_actions.append(&add_folder_button);
     let list_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
