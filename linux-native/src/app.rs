@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::prelude::*;
 
 use crate::audio::{AudioPlayer, PlaybackEvent};
 use crate::library::Library;
@@ -390,7 +389,7 @@ fn build_window(application: &adw::Application) {
 
     let state_tick = state.clone();
     gtk::glib::timeout_add_seconds_local(1, move || {
-        let mut p = state_tick.borrow_mut();
+        let p = state_tick.borrow_mut();
         if let Some(audio) = p.audio.as_ref() {
             if let Some(position) = audio.position_seconds() {
                 p.current_time.set_text(&format_time(position));
@@ -585,8 +584,14 @@ fn refresh_track_panel(state: &Rc<RefCell<PlayerState>>, path: Option<PathBuf>) 
     p.subtitle
         .set_text(&format!("{}  ·  {}", metadata.artist, metadata.album));
     if let Some(bytes) = metadata.artwork.as_ref() {
-        let data = gtk::glib::Bytes::from_owned(bytes.clone());
-        if let Ok(texture) = gtk::gdk::Texture::from_bytes(&data) {
+        let loader = gtk::gdk_pixbuf::PixbufLoader::new();
+        let texture = loader
+            .write(bytes)
+            .and_then(|()| loader.close())
+            .ok()
+            .and_then(|()| loader.pixbuf())
+            .map(|pixbuf| gtk::gdk::Texture::for_pixbuf(&pixbuf));
+        if let Some(texture) = texture {
             p.cover.set_paintable(Some(&texture));
         } else {
             p.cover.set_paintable(gtk::gdk::Paintable::NONE);
