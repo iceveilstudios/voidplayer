@@ -6,6 +6,7 @@
 pub mod library;
 pub mod model;
 pub mod persistence;
+pub mod metadata;
 
 #[cfg(feature = "desktop")]
 pub mod app;
