@@ -450,8 +450,11 @@ const CSS: &str = r#"
 .footer { color: #77717a; font-size: 10px; letter-spacing: 2px; padding-top: 4px; }
 .track-title { font-size: 18px; font-weight: 800; letter-spacing: 1px; }
 .cover { background: #261014; border: 1px solid #66313b; border-radius: 12px; }
-.playlist-frame { background: #1c0d10; border: 1px solid #48232a; border-radius: 12px; padding: 8px; }
-.playlist row { background: #241014; border-radius: 8px; margin: 3px 0; padding: 10px; }
+.playlist-frame { background-color: #1c0d10; border: 1px solid #48232a; border-radius: 12px; padding: 8px; }
+.playlist-frame > viewport,
+.playlist,
+.playlist > row { background-color: transparent; }
+.playlist row { color: #eeeeee; background-color: #241014; border-radius: 8px; margin: 3px 0; padding: 10px; }
 .playlist row:selected { background: #4a2028; border-left: 3px solid #c83245; }
 button, entry, searchentry, combobox button { background: #261014; color: #eeeeee; border: 1px solid #48232a; border-radius: 9px; padding: 8px 12px; }
 button:hover { background: #3b1820; border-color: #c83245; }
