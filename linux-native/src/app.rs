@@ -122,9 +122,11 @@ fn build_window(application: &adw::Application) {
     root.set_margin_start(22);
     root.set_margin_end(22);
 
-    let header = gtk::HeaderBar::new();
-    header.add_css_class("void-titlebar");
-    header.set_show_title_buttons(true);
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    header.add_css_class("void-header");
+    header.set_hexpand(true);
+    header.set_margin_top(2);
+    header.set_margin_bottom(2);
     let brand = gtk::Label::new(Some("V O I D   P L A Y E R"));
     brand.set_xalign(0.0);
     brand.add_css_class("brand");
@@ -237,12 +239,13 @@ fn build_window(application: &adw::Application) {
     content.append(&player_panel);
     let footer = gtk::Label::new(Some("ICEVEIL STUDIOS"));
     footer.add_css_class("footer");
+    root.append(&header);
     root.append(&divider);
     root.append(&content);
     root.append(&status);
     root.append(&footer);
 
-    let window = gtk::ApplicationWindow::builder()
+    let window = adw::ApplicationWindow::builder()
         .application(application)
         .title("VOID PLAYER")
         .default_width(920)
@@ -250,8 +253,9 @@ fn build_window(application: &adw::Application) {
         .decorated(true)
         .resizable(true)
         .build();
-    window.set_titlebar(Some(&header));
-    window.set_child(Some(&root));
+    window.set_decorated(true);
+    window.set_resizable(true);
+    window.set_content(Some(&root));
 
     rebuild_playlist(&state.borrow().library, &playlist, "");
     refresh_track_panel(&state, None);
@@ -455,8 +459,9 @@ fn install_style() {
 }
 
 const CSS: &str = r#"
-.void-root { background: #090910; color: #F1EDF0; }
-.void-titlebar { background: #090910; color: #F1EDF0; border: 0; box-shadow: none; padding: 4px 10px; }
+.void-root { background: #090910; color: #F1EDF0; border: none; outline: none; box-shadow: none; }
+window { border: none; outline: none; box-shadow: none; }
+.void-header { background: #090910; color: #F1EDF0; border: 0; outline: none; box-shadow: none; padding: 4px 10px; }
 .brand-header { padding: 6px 2px 14px 2px; }
 .header-button { min-width: 38px; min-height: 38px; padding: 6px; font-size: 17px; }
 .player-panel { padding: 10px 18px; }
@@ -504,7 +509,7 @@ fn apply_theme(theme: &str) {
     }
 }
 
-fn choose_files(parent: &gtk::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
+fn choose_files(parent: &adw::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
     let dialog = gtk::FileChooserDialog::new(
         Some("Adicionar arquivos de áudio"),
         Some(parent),
@@ -549,7 +554,7 @@ fn choose_files(parent: &gtk::ApplicationWindow, state: &Rc<RefCell<PlayerState>
     dialog.show();
 }
 
-fn choose_folder(parent: &gtk::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
+fn choose_folder(parent: &adw::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
     let dialog = gtk::FileChooserDialog::new(
         Some("Adicionar pasta de músicas"),
         Some(parent),
