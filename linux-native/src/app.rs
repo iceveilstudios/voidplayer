@@ -144,13 +144,19 @@ fn build_window(application: &adw::Application) {
     let state_for_add = state.clone();
     let parent_for_add = window.clone();
     add_button.connect_clicked(move |_| {
-        let dialog = gtk::FileChooserNative::new(
+        // Use GTK's in-process chooser instead of FileChooserNative. The
+        // native chooser may depend on an installed desktop portal backend,
+        // which is not guaranteed on lightweight XFCE installations.
+        let dialog = gtk::FileChooserDialog::new(
             Some("Adicionar músicas"),
             Some(&parent_for_add),
             gtk::FileChooserAction::Open,
-            Some("Adicionar"),
-            Some("Cancelar"),
+            &[
+                ("Cancelar", gtk::ResponseType::Cancel),
+                ("Adicionar", gtk::ResponseType::Accept),
+            ],
         );
+        dialog.set_modal(true);
         dialog.set_select_multiple(true);
 
         let state_for_response = state_for_add.clone();
@@ -185,7 +191,7 @@ fn build_window(application: &adw::Application) {
                     status.set_text(&format!("Fila atualizada, mas não foi salva: {error}"));
                 }
             }
-            dialog.destroy();
+            dialog.close();
         });
         dialog.show();
     });
