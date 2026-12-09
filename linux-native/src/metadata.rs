@@ -14,7 +14,11 @@ pub struct TrackMetadata {
 }
 
 pub fn read_track(path: &Path) -> TrackMetadata {
-    let fallback = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let fallback = path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
     let mut result = TrackMetadata {
         title: fallback,
         artist: "artista desconhecido".to_owned(),
@@ -30,14 +34,23 @@ pub fn read_track(path: &Path) -> TrackMetadata {
     };
 
     if let Some(value) = tag.get_string(&ItemKey::TrackTitle) {
-        if !value.trim().is_empty() { result.title = value.to_owned(); }
+        if !value.trim().is_empty() {
+            result.title = value.to_owned();
+        }
     }
     if let Some(value) = tag.get_string(&ItemKey::TrackArtist) {
-        if !value.trim().is_empty() { result.artist = value.to_owned(); }
+        if !value.trim().is_empty() {
+            result.artist = value.to_owned();
+        }
     }
     if let Some(value) = tag.get_string(&ItemKey::AlbumTitle) {
-        if !value.trim().is_empty() { result.album = value.to_owned(); }
+        if !value.trim().is_empty() {
+            result.album = value.to_owned();
+        }
     }
-    result.artwork = tag.pictures().first().map(|picture| picture.data().to_vec());
+    result.artwork = tag
+        .pictures()
+        .first()
+        .map(|picture| picture.data().to_vec());
     result
 }
