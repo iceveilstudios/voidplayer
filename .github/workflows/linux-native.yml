@@ -7,10 +7,12 @@ on:
       - experiment/void-novo-ui
     paths:
       - "linux-native/**"
+      - "packaging/appimage/**"
       - ".github/workflows/linux-native.yml"
   pull_request:
     paths:
       - "linux-native/**"
+      - "packaging/appimage/**"
       - ".github/workflows/linux-native.yml"
   workflow_dispatch:
 
@@ -33,7 +35,10 @@ jobs:
             libgtk-4-dev \
             libadwaita-1-dev \
             libgstreamer1.0-dev \
-            libgstreamer-plugins-base1.0-dev
+            libgstreamer-plugins-base1.0-dev \
+            libfuse2 \
+            patchelf \
+            desktop-file-utils
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -59,3 +64,42 @@ jobs:
           path: linux-native/target/release/void-player-linux
           if-no-files-found: error
           retention-days: 7
+
+      - name: Build AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          ARCH: x86_64
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          curl -L --fail --retry 3 \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
+            -o "$HOME/.local/bin/linuxdeploy"
+          curl -L --fail --retry 3 \
+            https://github.com/linuxdeploy/linuxdeploy-plugin-gtk/releases/download/continuous/linuxdeploy-plugin-gtk.sh \
+            -o "$HOME/.local/bin/linuxdeploy-plugin-gtk.sh"
+          curl -L --fail --retry 3 \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
+            -o "$HOME/.local/bin/appimagetool"
+          chmod +x "$HOME/.local/bin/linuxdeploy" \
+            "$HOME/.local/bin/linuxdeploy-plugin-gtk.sh" \
+            "$HOME/.local/bin/appimagetool"
+          export PATH="$HOME/.local/bin:$PATH"
+
+          desktop-file-validate packaging/appimage/void-player.desktop
+          linuxdeploy --appdir AppDir \
+            --executable linux-native/target/release/void-player-linux \
+            --desktop-file packaging/appimage/void-player.desktop \
+            --icon-file packaging/appimage/void-player.svg \
+            --plugin gtk
+
+          appimagetool AppDir VOID-Player-x86_64.AppImage
+          chmod +x VOID-Player-x86_64.AppImage
+
+      - name: Upload VOID Player AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: void-player-appimage-x86_64
+          path: VOID-Player-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 14
