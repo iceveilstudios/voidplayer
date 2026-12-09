@@ -159,8 +159,13 @@ fn build_window(application: &adw::Application) {
     scroller.set_vexpand(true);
     scroller.set_child(Some(&playlist));
     scroller.add_css_class("playlist-frame");
-    let add_button = gtk::Button::with_label("＋  ADICIONAR MÚSICAS");
+    let add_button = gtk::Button::with_label("＋  ADICIONAR ARQUIVOS");
     add_button.add_css_class("open-button");
+    let add_folder_button = gtk::Button::with_label("▣  ADICIONAR PASTA");
+    add_folder_button.add_css_class("open-button");
+    let add_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    add_actions.append(&add_button);
+    add_actions.append(&add_folder_button);
     let list_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let remove_button = gtk::Button::with_label("−  EXCLUIR SELECIONADAS");
     let clear_button = gtk::Button::with_label("×  LIMPAR LISTA");
@@ -169,7 +174,7 @@ fn build_window(application: &adw::Application) {
     sidebar.append(&section);
     sidebar.append(&search);
     sidebar.append(&scroller);
-    sidebar.append(&add_button);
+    sidebar.append(&add_actions);
     sidebar.append(&list_actions);
 
     let player_panel = gtk::Box::new(gtk::Orientation::Vertical, 18);
@@ -250,6 +255,10 @@ fn build_window(application: &adw::Application) {
     let state_add = state.clone();
     let parent = window.clone();
     add_button.connect_clicked(move |_| choose_files(&parent, &state_add));
+
+    let state_add_folder = state.clone();
+    let parent_folder = window.clone();
+    add_folder_button.connect_clicked(move |_| choose_folder(&parent_folder, &state_add_folder));
 
     let state_search = state.clone();
     let list_search = playlist.clone();
@@ -533,6 +542,69 @@ fn choose_files(parent: &adw::ApplicationWindow, state: &Rc<RefCell<PlayerState>
         dialog.close();
     });
     dialog.show();
+}
+
+fn choose_folder(parent: &adw::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
+    let dialog = gtk::FileChooserDialog::new(
+        Some("Adicionar pasta de músicas"),
+        Some(parent),
+        gtk::FileChooserAction::SelectFolder,
+        &[
+            ("Cancelar", gtk::ResponseType::Cancel),
+            ("Adicionar pasta", gtk::ResponseType::Accept),
+        ],
+    );
+    dialog.set_modal(true);
+    let state_response = state.clone();
+    dialog.connect_response(move |dialog, response| {
+        if response == gtk::ResponseType::Accept {
+            if let Some(folder) = dialog.file().and_then(|file| file.path()) {
+                let mut paths = Vec::new();
+                collect_audio_files(&folder, &mut paths);
+                paths.sort();
+                let added = state_response.borrow_mut().library.add(paths);
+                refresh_all(&state_response, "");
+                let status = state_response.borrow().status.clone();
+                status.set_text(&format!("{added} MÚSICA(S) ADICIONADA(S) DA PASTA"));
+                let _ = save_all(&state_response);
+            }
+        }
+        dialog.close();
+    });
+    dialog.show();
+}
+
+fn collect_audio_files(directory: &Path, paths: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+
+        if file_type.is_dir() {
+            collect_audio_files(&path, paths);
+        } else if file_type.is_file() {
+            let supported = path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .map(|extension| {
+                    matches!(
+                        extension.to_ascii_lowercase().as_str(),
+                        "mp3" | "ogg" | "oga" | "flac" | "wav" | "m4a" | "aac" | "opus"
+                            | "aiff" | "wma"
+                    )
+                })
+                .unwrap_or(false);
+
+            if supported {
+                paths.push(path);
+            }
+        }
+    }
 }
 
 fn rebuild_playlist(library: &Library, playlist: &gtk::ListBox, query: &str) {
