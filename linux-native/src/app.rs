@@ -52,7 +52,7 @@ fn build_window(application: &adw::Application) {
     status.add_css_class("muted");
 
     let cover = gtk::Picture::new();
-    cover.set_size_request(220, 220);
+    cover.set_size_request(300, 300);
     cover.set_can_shrink(true);
     cover.add_css_class("cover");
     let title = gtk::Label::new(Some("NENHUMA MÚSICA SELECIONADA"));
@@ -125,24 +125,21 @@ fn build_window(application: &adw::Application) {
     brand.set_xalign(0.0);
     brand.set_hexpand(true);
     brand.add_css_class("brand");
-    let theme = gtk::ComboBoxText::new();
-    theme.append(Some("dark-blue"), "AZUL ESCURO");
-    theme.append(Some("dark-red"), "VERMELHO ESCURO");
-    theme.append(Some("light-blue"), "AZUL CLARO");
-    theme.append(Some("light-red"), "VERMELHO CLARO");
-    theme.set_active_id(Some(&settings.theme_name));
     let sidebar_toggle = gtk::Button::with_label("☷");
-    sidebar_toggle.set_tooltip_text(Some("Mostrar / ocultar lista"));
+    sidebar_toggle.set_tooltip_text(Some("Mostrar / ocultar playlist"));
+    let settings_button = gtk::Button::with_label("⚙");
+    settings_button.set_tooltip_text(Some("Mostrar / ocultar ajustes rápidos"));
     header.append(&brand);
-    header.append(&theme);
     header.append(&sidebar_toggle);
+    header.append(&settings_button);
 
     let divider = gtk::Separator::new(gtk::Orientation::Horizontal);
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 20);
     content.set_vexpand(true);
 
     let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    sidebar.set_size_request(330, -1);
+    sidebar.set_size_request(300, -1);
+    sidebar.set_visible(false);
     let section = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let section_title = gtk::Label::new(Some("LISTA DE REPRODUÇÃO"));
     section_title.add_css_class("section-title");
@@ -219,6 +216,7 @@ fn build_window(application: &adw::Application) {
     volume.set_hexpand(true);
     volume_row.append(&volume_label);
     volume_row.append(&volume);
+    volume_row.set_visible(false);
     player_panel.append(&volume_row);
 
     content.append(&sidebar);
@@ -372,19 +370,14 @@ fn build_window(application: &adw::Application) {
         gtk::glib::Propagation::Proceed
     });
 
-    let state_theme = state.clone();
-    theme.connect_changed(move |combo| {
-        if let Some(id) = combo.active_id() {
-            state_theme.borrow_mut().settings.theme_name = id.to_string();
-            apply_theme(&id);
-            let _ = save_all(&state_theme);
-        }
-    });
-    apply_theme(&settings.theme_name);
-
     let sidebar_toggle_panel = sidebar.clone();
     sidebar_toggle.connect_clicked(move |_| {
         sidebar_toggle_panel.set_visible(!sidebar_toggle_panel.is_visible())
+    });
+
+    let volume_settings = volume_row.clone();
+    settings_button.connect_clicked(move |_| {
+        volume_settings.set_visible(!volume_settings.is_visible());
     });
 
     let state_tick = state.clone();
@@ -442,28 +435,26 @@ fn install_style() {
 }
 
 const CSS: &str = r#"
-.void-root { background: #120809; color: #eeeeee; }
-.brand-header { padding: 4px 0 12px 0; }
-.brand { font-size: 24px; font-weight: 900; letter-spacing: 3px; }
-.section-title { font-weight: 800; letter-spacing: 1px; }
-.muted { color: #92909a; font-size: 11px; letter-spacing: 1px; }
-.footer { color: #77717a; font-size: 10px; letter-spacing: 2px; padding-top: 4px; }
-.track-title { font-size: 18px; font-weight: 800; letter-spacing: 1px; }
-.cover { background: #261014; border: 1px solid #66313b; border-radius: 12px; }
-.playlist-frame { background-color: #1c0d10; border: 1px solid #48232a; border-radius: 12px; padding: 8px; }
-.playlist-frame > viewport,
-.playlist,
-.playlist > row { background-color: transparent; }
-.playlist row { color: #eeeeee; background-color: #241014; border-radius: 8px; margin: 3px 0; padding: 10px; }
-.playlist row:selected { background: #4a2028; border-left: 3px solid #c83245; }
-button, entry, searchentry, combobox button { background: #261014; color: #eeeeee; border: 1px solid #48232a; border-radius: 9px; padding: 8px 12px; }
-button:hover { background: #3b1820; border-color: #c83245; }
-.open-button { border-color: #a94b58; font-weight: 800; letter-spacing: 1px; padding: 12px; }
-.play-button { background: #a94b58; color: white; border-radius: 24px; min-width: 58px; min-height: 48px; font-size: 20px; }
-.play-button:hover { background: #c83245; }
-scale trough { background: #48232a; min-height: 5px; border-radius: 4px; }
-scale highlight { background: #c83245; }
-scale slider { background: #eeeeee; min-width: 14px; min-height: 14px; }
+.void-root { background: #090910; color: #F1EDF0; }
+.brand-header { padding: 6px 2px 14px 2px; }
+.brand { color: #F1EDF0; font-size: 22px; font-weight: 900; letter-spacing: 4px; }
+.section-title { color: #F1EDF0; font-weight: 800; letter-spacing: 1px; }
+.muted { color: #D5C8CE; opacity: 0.72; font-size: 11px; letter-spacing: 1px; }
+.footer { color: #D5C8CE; opacity: 0.42; font-size: 10px; letter-spacing: 2px; padding-top: 4px; }
+.track-title { color: #F1EDF0; font-size: 21px; font-weight: 800; letter-spacing: 0.5px; }
+.cover { background: #261016; border: 1px solid #4b202b; border-radius: 14px; }
+.playlist-frame { background-color: #111017; border: 1px solid #38202a; border-radius: 14px; padding: 8px; }
+.playlist-frame > viewport, .playlist, .playlist > row { background-color: transparent; }
+.playlist row { color: #F1EDF0; background-color: #171018; border-radius: 8px; margin: 3px 0; padding: 10px; }
+.playlist row:selected { background: #381923; border-left: 3px solid #B94358; }
+button, entry, searchentry { background: #171018; color: #F1EDF0; border: 1px solid #38202a; border-radius: 10px; padding: 8px 12px; }
+button:hover { background: #261016; border-color: #B94358; }
+.open-button { background: #261016; border-color: #B94358; font-weight: 800; letter-spacing: 1px; padding: 12px; }
+.play-button { background: #B94358; color: #ffffff; border: 0; border-radius: 28px; min-width: 62px; min-height: 54px; font-size: 21px; }
+.play-button:hover { background: #D05267; }
+scale trough { background: #38202a; min-height: 5px; border-radius: 4px; }
+scale highlight { background: #B94358; }
+scale slider { background: #F1EDF0; min-width: 14px; min-height: 14px; }
 "#;
 
 fn apply_theme(theme: &str) {
