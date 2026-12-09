@@ -47,3 +47,14 @@ jobs:
 
       - name: Check GTK and GStreamer integration
         run: cargo check --manifest-path linux-native/Cargo.toml --features desktop
+
+      - name: Build release executable
+        run: cargo build --release --manifest-path linux-native/Cargo.toml --features desktop
+
+      - name: Upload Linux experimental executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: void-player-linux-experimental
+          path: linux-native/target/release/void-player-linux
+          if-no-files-found: error
+          retention-days: 7
