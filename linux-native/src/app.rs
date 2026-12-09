@@ -136,9 +136,12 @@ fn build_window(application: &adw::Application) {
     let settings_button = gtk::Button::with_label("⚙");
     settings_button.add_css_class("header-button");
     settings_button.set_tooltip_text(Some("Mostrar / ocultar ajustes rápidos"));
-    header.pack_start(&brand);
-    header.pack_end(&settings_button);
-    header.pack_end(&sidebar_toggle);
+    let header_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    header_spacer.set_hexpand(true);
+    header.append(&brand);
+    header.append(&header_spacer);
+    header.append(&settings_button);
+    header.append(&sidebar_toggle);
 
     let divider = gtk::Separator::new(gtk::Orientation::Horizontal);
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 20);
