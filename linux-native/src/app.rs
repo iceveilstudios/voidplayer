@@ -52,15 +52,18 @@ fn build_window(application: &adw::Application) {
     status.add_css_class("muted");
 
     let cover = gtk::Picture::new();
-    cover.set_size_request(300, 300);
+    cover.set_size_request(340, 340);
     cover.set_can_shrink(true);
     cover.add_css_class("cover");
     let title = gtk::Label::new(Some("NENHUMA MÚSICA SELECIONADA"));
     title.set_wrap(true);
+    title.set_max_width_chars(38);
     title.set_justify(gtk::Justification::Center);
     title.add_css_class("track-title");
     let subtitle = gtk::Label::new(Some("ADICIONE MÚSICAS À SUA LISTA"));
-    subtitle.add_css_class("muted");
+    subtitle.set_wrap(true);
+    subtitle.set_justify(gtk::Justification::Center);
+    subtitle.add_css_class("track-subtitle");
     let count = gtk::Label::new(Some("0 MÚSICAS"));
     count.add_css_class("muted");
 
@@ -125,9 +128,11 @@ fn build_window(application: &adw::Application) {
     brand.set_xalign(0.0);
     brand.set_hexpand(true);
     brand.add_css_class("brand");
-    let sidebar_toggle = gtk::Button::with_label("☷");
+    let sidebar_toggle = gtk::Button::with_label("☰");
+    sidebar_toggle.add_css_class("header-button");
     sidebar_toggle.set_tooltip_text(Some("Mostrar / ocultar playlist"));
     let settings_button = gtk::Button::with_label("⚙");
+    settings_button.add_css_class("header-button");
     settings_button.set_tooltip_text(Some("Mostrar / ocultar ajustes rápidos"));
     header.append(&brand);
     header.append(&sidebar_toggle);
@@ -138,7 +143,7 @@ fn build_window(application: &adw::Application) {
     content.set_vexpand(true);
 
     let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    sidebar.set_size_request(300, -1);
+    sidebar.set_size_request(280, -1);
     sidebar.set_visible(false);
     let section = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let section_title = gtk::Label::new(Some("LISTA DE REPRODUÇÃO"));
@@ -167,7 +172,8 @@ fn build_window(application: &adw::Application) {
     sidebar.append(&add_button);
     sidebar.append(&list_actions);
 
-    let player_panel = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    let player_panel = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    player_panel.add_css_class("player-panel");
     player_panel.set_hexpand(true);
     player_panel.set_valign(gtk::Align::Center);
     player_panel.set_margin_start(10);
@@ -184,8 +190,13 @@ fn build_window(application: &adw::Application) {
     time_row.append(&total_time);
     player_panel.append(&time_row);
 
-    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 9);
+    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     controls.set_halign(gtk::Align::Center);
+    controls.add_css_class("transport-controls");
+    let shuffle = gtk::ToggleButton::with_label("⤨");
+    shuffle.set_tooltip_text(Some("Reprodução aleatória"));
+    shuffle.set_active(settings.shuffle);
+    shuffle.add_css_class("mode-button");
     let previous = gtk::Button::with_label("|◀");
     let next = gtk::Button::with_label("▶|");
     previous.set_tooltip_text(Some("Música anterior"));
@@ -193,19 +204,15 @@ fn build_window(application: &adw::Application) {
     previous.add_css_class("transport-button");
     next.add_css_class("transport-button");
     play_button.set_tooltip_text(Some("Reproduzir / pausar"));
+    let repeat = gtk::Button::with_label("↻");
+    repeat.set_tooltip_text(Some("Alternar repetição: desligada, uma música ou lista"));
+    repeat.add_css_class("mode-button");
+    controls.append(&shuffle);
     controls.append(&previous);
     controls.append(&play_button);
     controls.append(&next);
+    controls.append(&repeat);
     player_panel.append(&controls);
-
-    let modes = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    modes.set_halign(gtk::Align::Center);
-    let shuffle = gtk::ToggleButton::with_label("⤨  ALEATÓRIO");
-    shuffle.set_active(settings.shuffle);
-    let repeat = gtk::Button::with_label("↻  REPETIÇÃO: DESLIGADA");
-    modes.append(&shuffle);
-    modes.append(&repeat);
-    player_panel.append(&modes);
 
     let volume_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let volume_label = gtk::Label::new(Some("VOLUME"));
@@ -232,7 +239,7 @@ fn build_window(application: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(application)
         .title("VOID PLAYER")
-        .default_width(1040)
+        .default_width(920)
         .default_height(760)
         .content(&root)
         .build();
@@ -336,18 +343,18 @@ fn build_window(application: &adw::Application) {
             let mut p = state_repeat.borrow_mut();
             p.settings.repeat_mode = (p.settings.repeat_mode + 1) % 3;
             match p.settings.repeat_mode {
-                1 => "↻¹  REPETIR MÚSICA",
-                2 => "↻  REPETIR LISTA",
-                _ => "↻  REPETIÇÃO: DESLIGADA",
+                1 => "↻¹",
+                2 => "↻∞",
+                _ => "↻",
             }
         };
         button.set_label(label);
         let _ = save_all(&state_repeat);
     });
     repeat.set_label(match settings.repeat_mode {
-        1 => "↻¹  REPETIR MÚSICA",
-        2 => "↻  REPETIR LISTA",
-        _ => "↻  REPETIÇÃO: DESLIGADA",
+        1 => "↻¹",
+        2 => "↻∞",
+        _ => "↻",
     });
 
     let state_volume = state.clone();
@@ -437,12 +444,16 @@ fn install_style() {
 const CSS: &str = r#"
 .void-root { background: #090910; color: #F1EDF0; }
 .brand-header { padding: 6px 2px 14px 2px; }
+.header-button { min-width: 38px; min-height: 38px; padding: 6px; font-size: 17px; }
+.player-panel { padding: 10px 18px; }
+.track-subtitle { color: #D5C8CE; opacity: 0.78; font-size: 12px; letter-spacing: 0.7px; }
 .brand { color: #F1EDF0; font-size: 22px; font-weight: 900; letter-spacing: 4px; }
 .section-title { color: #F1EDF0; font-weight: 800; letter-spacing: 1px; }
 .muted { color: #D5C8CE; opacity: 0.72; font-size: 11px; letter-spacing: 1px; }
 .footer { color: #D5C8CE; opacity: 0.42; font-size: 10px; letter-spacing: 2px; padding-top: 4px; }
 .track-title { color: #F1EDF0; font-size: 21px; font-weight: 800; letter-spacing: 0.5px; }
 .cover { background: #261016; border: 1px solid #4b202b; border-radius: 14px; }
+.time-row { padding: 0 4px; }
 .playlist-frame { background-color: #111017; border: 1px solid #38202a; border-radius: 14px; padding: 8px; }
 .playlist-frame > viewport, .playlist, .playlist > row { background-color: transparent; }
 .playlist row { color: #F1EDF0; background-color: #171018; border-radius: 8px; margin: 3px 0; padding: 10px; }
@@ -450,7 +461,11 @@ const CSS: &str = r#"
 button, entry, searchentry { background: #171018; color: #F1EDF0; border: 1px solid #38202a; border-radius: 10px; padding: 8px 12px; }
 button:hover { background: #261016; border-color: #B94358; }
 .open-button { background: #261016; border-color: #B94358; font-weight: 800; letter-spacing: 1px; padding: 12px; }
-.play-button { background: #B94358; color: #ffffff; border: 0; border-radius: 28px; min-width: 62px; min-height: 54px; font-size: 21px; }
+.transport-controls { margin-top: 4px; }
+.transport-button, .mode-button { background: transparent; color: #D5C8CE; border: 0; min-width: 42px; min-height: 42px; padding: 8px; font-size: 18px; }
+.transport-button:hover, .mode-button:hover { background: #261016; color: #F1EDF0; }
+.mode-button:checked { background: #381923; color: #E46A7D; }
+.play-button { background: #B94358; color: #ffffff; border: 0; border-radius: 28px; min-width: 64px; min-height: 58px; font-size: 22px; }
 .play-button:hover { background: #D05267; }
 scale trough { background: #38202a; min-height: 5px; border-radius: 4px; }
 scale highlight { background: #B94358; }
