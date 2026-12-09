@@ -18,6 +18,7 @@ serde_json = "1"
 gtk = { package = "gtk4", version = "0.9", optional = true }
 adw = { package = "libadwaita", version = "0.7", optional = true }
 gst = { package = "gstreamer", version = "0.22", optional = true }
+lofty = "0.22"
 
 [profile.release]
 lto = "thin"
