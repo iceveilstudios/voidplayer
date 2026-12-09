@@ -1,14 +1,15 @@
-//! GTK4/libadwaita desktop shell for the Linux-native player.
+//! GTK4/libadwaita desktop shell for the Linux-native VOID PLAYER.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::prelude::*;
 
-use crate::audio::AudioPlayer;
+use crate::audio::{AudioPlayer, PlaybackEvent};
 use crate::library::Library;
+use crate::metadata::{read_track, TrackMetadata};
 use crate::model::{PlayerSettings, SessionSnapshot};
 use crate::persistence::DataStore;
 
@@ -19,514 +20,617 @@ struct PlayerState {
     settings: PlayerSettings,
     playlist: gtk::ListBox,
     status: gtk::Label,
+    cover: gtk::Picture,
+    title: gtk::Label,
+    subtitle: gtk::Label,
+    count: gtk::Label,
+    progress: gtk::Scale,
+    current_time: gtk::Label,
+    total_time: gtk::Label,
+    play_button: gtk::Button,
+    metadata: TrackMetadata,
+    playing: bool,
+    seeking: bool,
 }
 
 pub fn run() {
     let application = adw::Application::builder()
         .application_id("com.iceveilstudios.VoidPlayer")
         .build();
-
     application.connect_activate(build_window);
     application.run();
 }
 
 fn build_window(application: &adw::Application) {
+    install_style();
     let playlist = gtk::ListBox::new();
-    playlist.set_selection_mode(gtk::SelectionMode::Single);
-    playlist.add_css_class("boxed-list");
+    playlist.set_selection_mode(gtk::SelectionMode::Multiple);
+    playlist.add_css_class("playlist");
+    playlist.set_vexpand(true);
 
-    let status = gtk::Label::new(Some("Pronto para reproduzir"));
+    let status = gtk::Label::new(Some("PRONTO PARA REPRODUZIR"));
     status.set_xalign(0.0);
-    status.add_css_class("dim-label");
+    status.add_css_class("muted");
+
+    let cover = gtk::Picture::new();
+    cover.set_size_request(220, 220);
+    cover.set_can_shrink(true);
+    cover.add_css_class("cover");
+    let title = gtk::Label::new(Some("NENHUMA MÚSICA SELECIONADA"));
+    title.set_wrap(true);
+    title.set_justify(gtk::Justification::Center);
+    title.add_css_class("track-title");
+    let subtitle = gtk::Label::new(Some("ADICIONE MÚSICAS À SUA LISTA"));
+    subtitle.add_css_class("muted");
+    let count = gtk::Label::new(Some("0 MÚSICAS"));
+    count.add_css_class("muted");
 
     let store = DataStore::discover().ok();
-    let settings = store
-        .as_ref()
-        .and_then(|store| store.load_settings().ok())
-        .unwrap_or_default()
-        .normalized();
-
+    let settings = store.as_ref().and_then(|s| s.load_settings().ok())
+        .unwrap_or_default().normalized();
     let mut library = Library::new();
-    let restored_session = store
-        .as_ref()
-        .and_then(|store| store.load_session().ok().flatten());
-    if let Some(session) = restored_session.as_ref() {
+    let restored = store.as_ref().and_then(|s| s.load_session().ok().flatten());
+    if let Some(session) = restored.as_ref() {
         library.add(session.tracks.iter().map(PathBuf::from));
         library.set_current(session.current_index);
     }
-
     let audio = AudioPlayer::new().ok();
-    if let Some(audio) = audio.as_ref() {
-        audio.set_volume(settings.volume);
-    }
+    if let Some(player) = audio.as_ref() { player.set_volume(settings.volume); }
+
+    let progress = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 1.0);
+    progress.set_draw_value(false);
+    progress.set_hexpand(true);
+    progress.set_sensitive(false);
+    let current_time = gtk::Label::new(Some("00:00"));
+    let total_time = gtk::Label::new(Some("00:00"));
+    current_time.add_css_class("muted");
+    total_time.add_css_class("muted");
+    let play_button = gtk::Button::with_label("▶");
+    play_button.add_css_class("play-button");
 
     let state = Rc::new(RefCell::new(PlayerState {
-        library,
-        audio,
-        store,
-        settings: settings.clone(),
-        playlist: playlist.clone(),
-        status: status.clone(),
+        library, audio, store, settings: settings.clone(), playlist: playlist.clone(),
+        status: status.clone(), cover: cover.clone(), title: title.clone(),
+        subtitle: subtitle.clone(), count: count.clone(), progress: progress.clone(),
+        current_time: current_time.clone(), total_time: total_time.clone(),
+        play_button: play_button.clone(), metadata: TrackMetadata::default(),
+        playing: false, seeking: false,
     }));
 
     let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    root.set_margin_top(12);
-    root.set_margin_bottom(12);
-    root.set_margin_start(12);
-    root.set_margin_end(12);
+    root.add_css_class("void-root");
+    root.set_margin_top(18);
+    root.set_margin_bottom(14);
+    root.set_margin_start(22);
+    root.set_margin_end(22);
 
-    let header = adw::HeaderBar::new();
-    header.set_title_widget(Some(&gtk::Label::new(Some("VOID PLAYER"))));
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    header.add_css_class("brand-header");
+    let brand = gtk::Label::new(Some("V O I D   P L A Y E R"));
+    brand.set_xalign(0.0);
+    brand.set_hexpand(true);
+    brand.add_css_class("brand");
+    let theme = gtk::ComboBoxText::new();
+    theme.append(Some("dark-blue"), "AZUL ESCURO");
+    theme.append(Some("dark-red"), "VERMELHO ESCURO");
+    theme.append(Some("light-blue"), "AZUL CLARO");
+    theme.append(Some("light-red"), "VERMELHO CLARO");
+    theme.set_active_id(Some(&settings.theme_name));
+    let sidebar_toggle = gtk::Button::with_label("☷");
+    sidebar_toggle.set_tooltip_text(Some("Mostrar / ocultar lista"));
+    header.append(&brand);
+    header.append(&theme);
+    header.append(&sidebar_toggle);
 
-    let add_button = gtk::Button::with_label("Adicionar músicas");
-    add_button.add_css_class("suggested-action");
-    header.pack_end(&add_button);
+    let divider = gtk::Separator::new(gtk::Orientation::Horizontal);
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 20);
+    content.set_vexpand(true);
 
+    let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    sidebar.set_size_request(330, -1);
+    let section = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let section_title = gtk::Label::new(Some("LISTA DE REPRODUÇÃO"));
+    section_title.add_css_class("section-title");
+    section_title.set_hexpand(true);
+    section_title.set_xalign(0.0);
+    section.append(&section_title);
+    section.append(&count);
     let search = gtk::SearchEntry::new();
     search.set_placeholder_text(Some("Buscar músicas..."));
-
     let scroller = gtk::ScrolledWindow::new();
+    scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
     scroller.set_vexpand(true);
     scroller.set_child(Some(&playlist));
+    scroller.add_css_class("playlist-frame");
+    let add_button = gtk::Button::with_label("＋  ADICIONAR MÚSICAS");
+    add_button.add_css_class("open-button");
+    let list_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let remove_button = gtk::Button::with_label("−  EXCLUIR SELECIONADAS");
+    let clear_button = gtk::Button::with_label("×  LIMPAR LISTA");
+    list_actions.append(&remove_button);
+    list_actions.append(&clear_button);
+    sidebar.append(&section);
+    sidebar.append(&search);
+    sidebar.append(&scroller);
+    sidebar.append(&add_button);
+    sidebar.append(&list_actions);
 
-    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let player_panel = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    player_panel.set_hexpand(true);
+    player_panel.set_valign(gtk::Align::Center);
+    player_panel.set_margin_start(10);
+    player_panel.set_margin_end(10);
+    cover.set_halign(gtk::Align::Center);
+    title.set_halign(gtk::Align::Center);
+    subtitle.set_halign(gtk::Align::Center);
+    player_panel.append(&cover);
+    player_panel.append(&title);
+    player_panel.append(&subtitle);
+    let time_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    time_row.append(&current_time);
+    time_row.append(&progress);
+    time_row.append(&total_time);
+    player_panel.append(&time_row);
+
+    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 9);
     controls.set_halign(gtk::Align::Center);
-
-    let previous_button = gtk::Button::with_label("Anterior");
-    let play_button = gtk::Button::with_label("Reproduzir");
-    play_button.add_css_class("suggested-action");
-    let pause_button = gtk::Button::with_label("Pausar");
-    let stop_button = gtk::Button::with_label("Parar");
-    let next_button = gtk::Button::with_label("Próxima");
-    let shuffle_button = gtk::ToggleButton::with_label("Aleatório");
-    shuffle_button.set_active(settings.shuffle);
-    let repeat_button = gtk::Button::with_label("Repetição: Desligada");
-    let remove_button = gtk::Button::with_label("Remover");
-    let clear_button = gtk::Button::with_label("Limpar fila");
-
-    controls.append(&previous_button);
+    let previous = gtk::Button::with_label("|◀");
+    let next = gtk::Button::with_label("▶|");
+    previous.set_tooltip_text(Some("Música anterior"));
+    next.set_tooltip_text(Some("Próxima música"));
+    previous.add_css_class("transport-button");
+    next.add_css_class("transport-button");
+    play_button.set_tooltip_text(Some("Reproduzir / pausar"));
+    controls.append(&previous);
     controls.append(&play_button);
-    controls.append(&pause_button);
-    controls.append(&stop_button);
-    controls.append(&next_button);
-    controls.append(&shuffle_button);
-    controls.append(&repeat_button);
-    controls.append(&remove_button);
-    controls.append(&clear_button);
+    controls.append(&next);
+    player_panel.append(&controls);
 
-    let volume_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    volume_row.set_halign(gtk::Align::Center);
-    let volume_label = gtk::Label::new(Some("Volume"));
+    let modes = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    modes.set_halign(gtk::Align::Center);
+    let shuffle = gtk::ToggleButton::with_label("⤨  ALEATÓRIO");
+    shuffle.set_active(settings.shuffle);
+    let repeat = gtk::Button::with_label("↻  REPETIÇÃO: DESLIGADA");
+    modes.append(&shuffle);
+    modes.append(&repeat);
+    player_panel.append(&modes);
+
+    let volume_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let volume_label = gtk::Label::new(Some("VOLUME"));
+    volume_label.add_css_class("muted");
     let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
     volume.set_value(settings.volume);
-    volume.set_size_request(180, -1);
     volume.set_draw_value(false);
+    volume.set_hexpand(true);
     volume_row.append(&volume_label);
     volume_row.append(&volume);
+    player_panel.append(&volume_row);
 
+    content.append(&sidebar);
+    content.append(&player_panel);
+    let footer = gtk::Label::new(Some("ICEVEIL STUDIOS"));
+    footer.add_css_class("footer");
     root.append(&header);
-    root.append(&search);
-    root.append(&scroller);
-    root.append(&controls);
-    root.append(&volume_row);
+    root.append(&divider);
+    root.append(&content);
     root.append(&status);
+    root.append(&footer);
 
     let window = adw::ApplicationWindow::builder()
-        .application(application)
-        .title("VOID PLAYER")
-        .default_width(760)
-        .default_height(560)
-        .content(&root)
-        .build();
+        .application(application).title("VOID PLAYER")
+        .default_width(1040).default_height(760).content(&root).build();
 
     rebuild_playlist(&state.borrow().library, &playlist, "");
+    refresh_track_panel(&state, None);
 
-    let state_for_add = state.clone();
-    let parent_for_add = window.clone();
-    add_button.connect_clicked(move |_| {
-        // Use GTK's in-process chooser instead of FileChooserNative. The
-        // native chooser may depend on an installed desktop portal backend,
-        // which is not guaranteed on lightweight XFCE installations.
-        let dialog = gtk::FileChooserDialog::new(
-            Some("Adicionar músicas"),
-            Some(&parent_for_add),
-            gtk::FileChooserAction::Open,
-            &[
-                ("Cancelar", gtk::ResponseType::Cancel),
-                ("Adicionar", gtk::ResponseType::Accept),
-            ],
-        );
-        dialog.set_modal(true);
-        dialog.set_select_multiple(true);
+    let state_add = state.clone();
+    let parent = window.clone();
+    add_button.connect_clicked(move |_| choose_files(&parent, &state_add));
 
-        let state_for_response = state_for_add.clone();
-        dialog.connect_response(move |dialog, response| {
-            if response == gtk::ResponseType::Accept {
-                let files = dialog.files();
-                let mut paths = Vec::<PathBuf>::new();
-
-                for index in 0..files.n_items() {
-                    if let Some(item) = files.item(index) {
-                        if let Ok(file) = item.downcast::<gtk::gio::File>() {
-                            if let Some(path) = file.path() {
-                                paths.push(path);
-                            }
-                        }
-                    }
-                }
-
-                let (added, library, playlist, status) = {
-                    let mut player = state_for_response.borrow_mut();
-                    let added = player.library.add(paths);
-                    (
-                        added,
-                        player.library.clone(),
-                        player.playlist.clone(),
-                        player.status.clone(),
-                    )
-                };
-                rebuild_playlist(&library, &playlist, "");
-                status.set_text(&format!("{added} música(s) adicionada(s) à fila"));
-                if let Err(error) = save_session(&state_for_response) {
-                    status.set_text(&format!("Fila atualizada, mas não foi salva: {error}"));
-                }
-            }
-            dialog.close();
-        });
-        dialog.show();
+    let state_search = state.clone();
+    let list_search = playlist.clone();
+    search.connect_search_changed(move |entry| {
+        let library = state_search.borrow().library.clone();
+        rebuild_playlist(&library, &list_search, entry.text().as_str());
     });
 
-    let state_for_selection = state.clone();
-    playlist.connect_row_selected(move |_, row| {
-        if let Some(row) = row {
-            let index = row.widget_name().to_string().parse::<usize>().ok();
-            if let Some(index) = index {
-                let mut player = state_for_selection.borrow_mut();
-                player.library.set_current(index);
-                drop(player);
-            } else {
+    let state_select = state.clone();
+    playlist.connect_row_activated(move |_, row| {
+        if let Ok(index) = row.widget_name().parse::<usize>() {
+            select_and_play(&state_select, index);
+        }
+    });
+
+    let state_remove = state.clone();
+    remove_button.connect_clicked(move |_| {
+        let selected = state_remove.borrow().playlist.selected_rows();
+        let mut indices = selected.iter().filter_map(|row| row.widget_name().parse::<usize>().ok()).collect::<Vec<_>>();
+        indices.sort_unstable_by(|a,b| b.cmp(a));
+        if indices.is_empty() { return; }
+        {
+            let mut p = state_remove.borrow_mut();
+            for index in indices { p.library.remove(index); }
+            p.playing = false;
+            if let Some(audio) = p.audio.as_ref() { let _ = audio.stop(); }
+        }
+        refresh_all(&state_remove, "");
+        let _ = save_all(&state_remove);
+    });
+
+    let state_clear = state.clone();
+    clear_button.connect_clicked(move |_| {
+        let mut p = state_clear.borrow_mut();
+        p.library.clear();
+        p.playing = false;
+        if let Some(audio) = p.audio.as_ref() { let _ = audio.stop(); }
+        drop(p);
+        refresh_all(&state_clear, "");
+        let _ = save_all(&state_clear);
+    });
+
+    let state_play = state.clone();
+    play_button.connect_clicked(move |_| toggle_playback(&state_play));
+
+    let state_prev = state.clone();
+    previous.connect_clicked(move |_| {
+        let index = {
+            let p = state_prev.borrow();
+            if p.audio.as_ref().and_then(AudioPlayer::position_seconds).unwrap_or(0) > 3 {
+                if let Some(a) = p.audio.as_ref() { let _ = a.seek_seconds(0); }
                 return;
             }
-            let _ = save_session(&state_for_selection);
-        }
-    });
-
-    let state_for_search = state.clone();
-    let playlist_for_search = playlist.clone();
-    search.connect_search_changed(move |entry| {
-        let (library, playlist) = {
-            let player = state_for_search.borrow();
-            (player.library.clone(), playlist_for_search.clone())
+            p.library.previous_index()
         };
-        rebuild_playlist(&library, &playlist, entry.text().as_str());
+        if let Some(index) = index { select_and_play(&state_prev, index); }
     });
 
-    let state_for_remove = state.clone();
-    remove_button.connect_clicked(move |_| {
-        let selected = state_for_remove
-            .borrow()
-            .playlist
-            .selected_row()
-            .and_then(|row| row.widget_name().to_string().parse::<usize>().ok());
-        if let Some(index) = selected {
-            let (library, playlist, status) = {
-                let mut player = state_for_remove.borrow_mut();
-                player.library.remove(index);
-                (
-                    player.library.clone(),
-                    player.playlist.clone(),
-                    player.status.clone(),
-                )
-            };
-            rebuild_playlist(&library, &playlist, "");
-            let _ = save_session(&state_for_remove);
-            status.set_text("Música removida da fila");
-        }
+    let state_next = state.clone();
+    next.connect_clicked(move |_| advance_track(&state_next, false));
+
+    let state_shuffle = state.clone();
+    shuffle.connect_toggled(move |button| {
+        state_shuffle.borrow_mut().settings.shuffle = button.is_active();
+        let _ = save_all(&state_shuffle);
     });
 
-    let state_for_clear = state.clone();
-    clear_button.connect_clicked(move |_| {
-        let (audio, playlist, status) = {
-            let mut player = state_for_clear.borrow_mut();
-            player.library.clear();
-            (
-                player.audio.as_ref().map(|audio| audio.stop()),
-                player.playlist.clone(),
-                player.status.clone(),
-            )
-        };
-        let _ = audio;
-        rebuild_playlist(&Library::new(), &playlist, "");
-        let _ = save_session(&state_for_clear);
-        status.set_text("Fila limpa");
-    });
-
-    let state_for_shuffle = state.clone();
-    shuffle_button.connect_toggled(move |button| {
-        {
-            let mut player = state_for_shuffle.borrow_mut();
-            player.settings.shuffle = button.is_active();
-        }
-        let _ = save_settings(&state_for_shuffle);
-        let _ = save_session(&state_for_shuffle);
-    });
-
-    let state_for_repeat = state.clone();
-    repeat_button.connect_clicked(move |button| {
+    let state_repeat = state.clone();
+    repeat.connect_clicked(move |button| {
         let label = {
-            let mut player = state_for_repeat.borrow_mut();
-            player.settings.repeat_mode = (player.settings.repeat_mode + 1) % 3;
-            match player.settings.repeat_mode {
-                1 => "Repetição: Uma música",
-                2 => "Repetição: Todas",
-                _ => "Repetição: Desligada",
+            let mut p = state_repeat.borrow_mut();
+            p.settings.repeat_mode = (p.settings.repeat_mode + 1) % 3;
+            match p.settings.repeat_mode {
+                1 => "↻¹  REPETIR MÚSICA",
+                2 => "↻  REPETIR LISTA",
+                _ => "↻  REPETIÇÃO: DESLIGADA",
             }
         };
         button.set_label(label);
-        let _ = save_settings(&state_for_repeat);
-        let _ = save_session(&state_for_repeat);
+        let _ = save_all(&state_repeat);
     });
-    repeat_button.set_label(match settings.repeat_mode {
-        1 => "Repetição: Uma música",
-        2 => "Repetição: Todas",
-        _ => "Repetição: Desligada",
-    });
-
-    let state_for_play = state.clone();
-    play_button.connect_clicked(move |_| play_current(&state_for_play));
-
-    let state_for_pause = state.clone();
-    pause_button.connect_clicked(move |_| {
-        let player = state_for_pause.borrow();
-        match player.audio.as_ref().map(AudioPlayer::pause) {
-            Some(Ok(())) => player.status.set_text("Reprodução pausada"),
-            Some(Err(error)) => player.status.set_text(&error),
-            None => player.status.set_text("Backend de áudio indisponível"),
-        }
+    repeat.set_label(match settings.repeat_mode {
+        1 => "↻¹  REPETIR MÚSICA",
+        2 => "↻  REPETIR LISTA",
+        _ => "↻  REPETIÇÃO: DESLIGADA",
     });
 
-    let state_for_stop = state.clone();
-    stop_button.connect_clicked(move |_| {
-        let player = state_for_stop.borrow();
-        match player.audio.as_ref().map(AudioPlayer::stop) {
-            Some(Ok(())) => player.status.set_text("Reprodução parada"),
-            Some(Err(error)) => player.status.set_text(&error),
-            None => player.status.set_text("Backend de áudio indisponível"),
-        }
-    });
-
-    let state_for_previous = state.clone();
-    previous_button.connect_clicked(move |_| {
-        let index = state_for_previous.borrow().library.previous_index();
-        if let Some(index) = index {
-            select_and_play(&state_for_previous, index);
-        }
-    });
-
-    let state_for_next = state.clone();
-    next_button.connect_clicked(move |_| {
-        let index = {
-            let player = state_for_next.borrow();
-            let shuffled = if player.settings.shuffle && player.library.tracks().len() > 1 {
-                let current = player.library.current_index().unwrap_or(0);
-                let candidate =
-                    gtk::glib::random_int_range(0, player.library.tracks().len() as i32 - 1)
-                        as usize;
-                Some(if candidate >= current {
-                    candidate + 1
-                } else {
-                    candidate
-                })
-            } else {
-                None
-            };
-            player
-                .library
-                .next_index(false, player.settings.repeat(), shuffled)
-        };
-        if let Some(index) = index {
-            select_and_play(&state_for_next, index);
-        }
-    });
-
-    let state_for_volume = state.clone();
+    let state_volume = state.clone();
     volume.connect_value_changed(move |scale| {
-        {
-            let mut player = state_for_volume.borrow_mut();
-            player.settings.volume = scale.value();
-            if let Some(audio) = player.audio.as_ref() {
-                audio.set_volume(scale.value());
+        let mut p = state_volume.borrow_mut();
+        p.settings.volume = scale.value();
+        if let Some(audio) = p.audio.as_ref() { audio.set_volume(scale.value()); }
+        drop(p);
+        let _ = save_settings(&state_volume);
+    });
+
+    let state_seek = state.clone();
+    progress.connect_change_value(move |_, _, value| {
+        let p = state_seek.borrow();
+        if let Some(audio) = p.audio.as_ref() { let _ = audio.seek_seconds(value.max(0.0) as u64); }
+        gtk::glib::Propagation::Proceed
+    });
+
+    let state_theme = state.clone();
+    theme.connect_changed(move |combo| {
+        if let Some(id) = combo.active_id() {
+            state_theme.borrow_mut().settings.theme_name = id.to_string();
+            apply_theme(&id);
+            let _ = save_all(&state_theme);
+        }
+    });
+    apply_theme(&settings.theme_name);
+
+    let sidebar_toggle_panel = sidebar.clone();
+    sidebar_toggle.connect_clicked(move |_| sidebar_toggle_panel.set_visible(!sidebar_toggle_panel.is_visible()));
+
+    let state_tick = state.clone();
+    gtk::glib::timeout_add_seconds_local(1, move || {
+        let mut p = state_tick.borrow_mut();
+        if let Some(audio) = p.audio.as_ref() {
+            if let Some(position) = audio.position_seconds() {
+                p.current_time.set_text(&format_time(position));
+                if !p.seeking { p.progress.set_value(position as f64); }
+            }
+            if let Some(duration) = audio.duration_seconds() {
+                p.progress.set_range(0.0, duration.max(1) as f64);
+                p.progress.set_sensitive(true);
+                p.total_time.set_text(&format_time(duration));
+            }
+            match audio.poll_event() {
+                Some(PlaybackEvent::EndOfStream) => {
+                    drop(p);
+                    advance_track(&state_tick, true);
+                    return gtk::glib::ControlFlow::Continue;
+                }
+                Some(PlaybackEvent::Error(error)) => p.status.set_text(&error),
+                None => {}
             }
         }
-        let _ = save_settings(&state_for_volume);
+        gtk::glib::ControlFlow::Continue
     });
 
-    let state_for_close = state.clone();
+    let state_close = state.clone();
     window.connect_close_request(move |_| {
-        let result = save_all(&state_for_close);
-        if let Err(error) = result {
-            let player = state_for_close.borrow();
-            player
-                .status
-                .set_text(&format!("Erro ao salvar sessão: {error}"));
-        }
+        let _ = save_all(&state_close);
         gtk::glib::Propagation::Proceed
     });
 
     if state.borrow().audio.is_none() {
-        status.set_text("GStreamer indisponível: a interface abriu sem áudio");
-    } else if restored_session.is_some() {
-        status.set_text("Sessão anterior restaurada");
-    } else if state.borrow().store.is_none() {
-        status.set_text("Armazenamento de dados indisponível; sessão não será salva");
+        status.set_text("GSTREAMER INDISPONÍVEL — INTERFACE ABERTA SEM ÁUDIO");
+    } else if restored.is_some() {
+        status.set_text("SESSÃO ANTERIOR RESTAURADA");
     }
-
     window.present();
 }
 
-fn rebuild_playlist(library: &Library, playlist: &gtk::ListBox, query: &str) {
-    while let Some(child) = playlist.first_child() {
-        playlist.remove(&child);
+fn install_style() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(CSS);
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
     }
+}
 
+const CSS: &str = r#"
+.void-root { background: #120809; color: #eeeeee; }
+.brand-header { padding: 4px 0 12px 0; }
+.brand { font-size: 24px; font-weight: 900; letter-spacing: 3px; }
+.section-title { font-weight: 800; letter-spacing: 1px; }
+.muted { color: #92909a; font-size: 11px; letter-spacing: 1px; }
+.footer { color: #77717a; font-size: 10px; letter-spacing: 2px; padding-top: 4px; }
+.track-title { font-size: 18px; font-weight: 800; letter-spacing: 1px; }
+.cover { background: #261014; border: 1px solid #66313b; border-radius: 12px; }
+.playlist-frame { background: #1c0d10; border: 1px solid #48232a; border-radius: 12px; padding: 8px; }
+.playlist row { background: #241014; border-radius: 8px; margin: 3px 0; padding: 10px; }
+.playlist row:selected { background: #4a2028; border-left: 3px solid #c83245; }
+button, entry, searchentry, combobox button { background: #261014; color: #eeeeee; border: 1px solid #48232a; border-radius: 9px; padding: 8px 12px; }
+button:hover { background: #3b1820; border-color: #c83245; }
+.open-button { border-color: #a94b58; font-weight: 800; letter-spacing: 1px; padding: 12px; }
+.play-button { background: #a94b58; color: white; border-radius: 24px; min-width: 58px; min-height: 48px; font-size: 20px; }
+.play-button:hover { background: #c83245; }
+scale trough { background: #48232a; min-height: 5px; border-radius: 4px; }
+scale highlight { background: #c83245; }
+scale slider { background: #eeeeee; min-width: 14px; min-height: 14px; }
+"#;
+
+fn apply_theme(theme: &str) {
+    let css = match theme {
+        "dark-blue" => ".void-root { background: #070b14; color: #eeeeee; }",
+        "light-blue" => ".void-root { background: #eaf1f8; color: #202631; }",
+        "light-red" => ".void-root { background: #f8eded; color: #302326; }",
+        _ => ".void-root { background: #120809; color: #eeeeee; }",
+    };
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(css);
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+    }
+}
+
+fn choose_files(parent: &adw::ApplicationWindow, state: &Rc<RefCell<PlayerState>>) {
+    let dialog = gtk::FileChooserDialog::new(
+        Some("Adicionar arquivos de áudio"), Some(parent), gtk::FileChooserAction::Open,
+        &[("Cancelar", gtk::ResponseType::Cancel), ("Adicionar", gtk::ResponseType::Accept)],
+    );
+    dialog.set_modal(true);
+    dialog.set_select_multiple(true);
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some("Arquivos de áudio"));
+    for pattern in ["*.mp3", "*.ogg", "*.oga", "*.flac", "*.wav", "*.m4a", "*.aac", "*.opus", "*.aiff", "*.wma"] {
+        filter.add_pattern(pattern);
+    }
+    dialog.add_filter(&filter);
+    let state_response = state.clone();
+    dialog.connect_response(move |dialog, response| {
+        if response == gtk::ResponseType::Accept {
+            let files = dialog.files();
+            let mut paths = Vec::new();
+            for i in 0..files.n_items() {
+                if let Some(item) = files.item(i) {
+                    if let Ok(file) = item.downcast::<gtk::gio::File>() {
+                        if let Some(path) = file.path() { paths.push(path); }
+                    }
+                }
+            }
+            let added = state_response.borrow_mut().library.add(paths);
+            refresh_all(&state_response, "");
+            let status = state_response.borrow().status.clone();
+            status.set_text(&format!("{added} MÚSICA(S) ADICIONADA(S)"));
+            let _ = save_all(&state_response);
+        }
+        dialog.close();
+    });
+    dialog.show();
+}
+
+fn rebuild_playlist(library: &Library, playlist: &gtk::ListBox, query: &str) {
+    while let Some(child) = playlist.first_child() { playlist.remove(&child); }
     let query = query.trim().to_lowercase();
     for (index, path) in library.tracks().iter().enumerate() {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if !query.is_empty()
-            && !name.to_lowercase().contains(&query)
-            && !path.to_string_lossy().to_lowercase().contains(&query)
-        {
-            continue;
-        }
-        let label = gtk::Label::new(Some(&name));
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let full = path.to_string_lossy();
+        if !query.is_empty() && !name.to_lowercase().contains(&query) && !full.to_lowercase().contains(&query) { continue; }
+        let label = gtk::Label::new(Some(&format!("♪  {name}")));
         label.set_xalign(0.0);
-        label.set_margin_top(8);
-        label.set_margin_bottom(8);
-        label.set_margin_start(10);
-        label.set_margin_end(10);
-
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let row = gtk::ListBoxRow::new();
         row.set_widget_name(&index.to_string());
         row.set_child(Some(&label));
         playlist.append(&row);
     }
+}
 
-    if let Some(index) = library.current_index() {
-        let mut child = playlist.first_child();
-        while let Some(widget) = child {
-            if let Ok(row) = widget.clone().downcast::<gtk::ListBoxRow>() {
-                if row.widget_name().as_str() == index.to_string() {
-                    playlist.select_row(Some(&row));
-                    break;
-                }
-            }
-            child = widget.next_sibling();
+fn refresh_all(state: &Rc<RefCell<PlayerState>>, query: &str) {
+    let (library, playlist, count) = {
+        let p = state.borrow();
+        (p.library.clone(), p.playlist.clone(), p.count.clone())
+    };
+    rebuild_playlist(&library, &playlist, query);
+    count.set_text(&format!("{} MÚSICA(S)", library.tracks().len()));
+    refresh_track_panel(state, None);
+}
+
+fn refresh_track_panel(state: &Rc<RefCell<PlayerState>>, path: Option<PathBuf>) {
+    let current = path.or_else(|| state.borrow().library.current_track().map(Path::to_path_buf));
+    let Some(path) = current else {
+        let p = state.borrow();
+        p.title.set_text("NENHUMA MÚSICA SELECIONADA");
+        p.subtitle.set_text("ADICIONE MÚSICAS À SUA LISTA");
+        p.cover.set_paintable(gtk::gdk::Paintable::NONE);
+        p.progress.set_range(0.0, 1.0);
+        p.progress.set_sensitive(false);
+        return;
+    };
+    let metadata = read_track(&path);
+    let mut p = state.borrow_mut();
+    p.title.set_text(&metadata.title);
+    p.title.set_tooltip_text(Some(&metadata.title));
+    p.subtitle.set_text(&format!("{}  ·  {}", metadata.artist, metadata.album));
+    if let Some(bytes) = metadata.artwork.as_ref() {
+        let data = gtk::glib::Bytes::from_owned(bytes.clone());
+        if let Ok(texture) = gtk::gdk::Texture::from_bytes(&data) {
+            p.cover.set_paintable(Some(&texture));
+        } else {
+            p.cover.set_paintable(gtk::gdk::Paintable::NONE);
         }
+    } else {
+        p.cover.set_paintable(gtk::gdk::Paintable::NONE);
     }
+    p.metadata = metadata;
 }
 
 fn select_and_play(state: &Rc<RefCell<PlayerState>>, index: usize) {
-    let (library, playlist) = {
-        let mut player = state.borrow_mut();
-        player.library.set_current(index);
-        (player.library.clone(), player.playlist.clone())
+    let path = {
+        let mut p = state.borrow_mut();
+        if !p.library.set_current(index) { return; }
+        p.library.current_track().map(Path::to_path_buf)
     };
-    rebuild_playlist(&library, &playlist, "");
-    let _ = save_session(state);
-    play_current(state);
-}
-
-fn play_current(state: &Rc<RefCell<PlayerState>>) {
-    let (path, status, store) = {
-        let player = state.borrow();
-        (
-            player.library.current_track().map(PathBuf::from),
-            player.status.clone(),
-            player.store.clone(),
-        )
-    };
-    let Some(path) = path else {
-        status.set_text("Adicione uma música à fila primeiro");
-        return;
-    };
-
-    let result = {
-        let player = state.borrow();
-        match player.audio.as_ref() {
-            Some(audio) => {
-                let uri = gtk::gio::File::for_path(&path).uri().to_string();
-                audio.open_uri(&uri).and_then(|()| audio.play())
+    refresh_all(state, "");
+    if let Some(path) = path {
+        let result = {
+            let p = state.borrow();
+            p.audio.as_ref().ok_or_else(|| "GStreamer indisponível".to_owned())
+                .and_then(|audio| {
+                    let uri = gtk::gio::File::for_path(&path).uri().to_string();
+                    audio.open_uri(&uri).and_then(|_| audio.play())
+                })
+        };
+        let mut p = state.borrow_mut();
+        match result {
+            Ok(()) => {
+                p.playing = true;
+                p.play_button.set_label("Ⅱ");
+                p.status.set_text(&format!("REPRODUZINDO: {}", path.file_name().unwrap_or_default().to_string_lossy()));
+                p.progress.set_value(0.0);
+                p.current_time.set_text("00:00");
+                p.total_time.set_text("00:00");
             }
-            None => Err("Backend de áudio indisponível".to_owned()),
+            Err(error) => p.status.set_text(&error),
         }
-    };
-
-    if let Err(error) = result {
-        status.set_text(&error);
-        return;
+        drop(p);
+        let _ = save_all(state);
     }
-
-    status.set_text(&format!(
-        "Reproduzindo: {}",
-        path.file_name().unwrap_or_default().to_string_lossy()
-    ));
-
-    if let Some(store) = store {
-        if let Err(error) = store.save_recent([&path]) {
-            status.set_text(&format!("Reproduzindo; falha ao salvar histórico: {error}"));
-        }
-    }
-    let _ = save_session(state);
 }
 
-fn save_session(state: &Rc<RefCell<PlayerState>>) -> Result<(), String> {
-    let (store, snapshot) = {
-        let player = state.borrow();
-        let tracks = player
-            .library
-            .tracks()
-            .iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect::<Vec<_>>();
-        let current_index = player.library.current_index().unwrap_or(0);
-        let current_path = player
-            .library
-            .current_track()
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        (
-            player.store.clone(),
-            SessionSnapshot {
-                tracks,
-                current_index,
-                current_path,
-                shuffle: player.settings.shuffle,
-                repeat_enabled: player.settings.repeat_mode != 0,
-                repeat_mode: player.settings.repeat_mode,
-                theme: player.settings.theme_name.clone(),
-                ..SessionSnapshot::default()
-            },
-        )
+fn toggle_playback(state: &Rc<RefCell<PlayerState>>) {
+    let (has_track, playing) = {
+        let p = state.borrow();
+        (p.library.current_track().is_some(), p.playing)
     };
-
-    if let Some(store) = store {
-        store.save_session(&snapshot)?;
+    if !has_track {
+        state.borrow().status.set_text("ADICIONE UMA MÚSICA PRIMEIRO");
+        return;
     }
-    Ok(())
+    if !playing {
+        let result = {
+            let p = state.borrow();
+            p.audio.as_ref().ok_or_else(|| "GStreamer indisponível".to_owned()).and_then(AudioPlayer::play)
+        };
+        let mut p = state.borrow_mut();
+        match result {
+            Ok(()) => { p.playing = true; p.play_button.set_label("Ⅱ"); p.status.set_text("REPRODUZINDO"); }
+            Err(error) => p.status.set_text(&error),
+        }
+    } else {
+        let result = {
+            let p = state.borrow();
+            p.audio.as_ref().ok_or_else(|| "GStreamer indisponível".to_owned()).and_then(AudioPlayer::pause)
+        };
+        let mut p = state.borrow_mut();
+        match result {
+            Ok(()) => { p.playing = false; p.play_button.set_label("▶"); p.status.set_text("PAUSADO"); }
+            Err(error) => p.status.set_text(&error),
+        }
+    }
+}
+
+fn advance_track(state: &Rc<RefCell<PlayerState>>, ended: bool) {
+    let index = {
+        let p = state.borrow();
+        let shuffled = if p.settings.shuffle && p.library.tracks().len() > 1 {
+            let current = p.library.current_index().unwrap_or(0);
+            let mut candidate = gtk::glib::random_int_range(0, p.library.tracks().len() as i32 - 1) as usize;
+            if candidate >= current { candidate += 1; }
+            Some(candidate)
+        } else { None };
+        p.library.next_index(ended, p.settings.repeat(), shuffled)
+    };
+    if let Some(index) = index { select_and_play(state, index); }
+    else if ended {
+        let mut p = state.borrow_mut();
+        p.playing = false;
+        p.play_button.set_label("▶");
+        p.status.set_text("FIM DA LISTA");
+    }
+}
+
+fn format_time(seconds: u64) -> String {
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
 fn save_settings(state: &Rc<RefCell<PlayerState>>) -> Result<(), String> {
-    let (store, settings) = {
-        let player = state.borrow();
-        (player.store.clone(), player.settings.clone())
-    };
-    if let Some(store) = store {
-        store.save_settings(&settings)?;
-    }
+    let (store, settings) = { let p = state.borrow(); (p.store.clone(), p.settings.clone()) };
+    if let Some(store) = store { store.save_settings(&settings)?; }
     Ok(())
 }
 
 fn save_all(state: &Rc<RefCell<PlayerState>>) -> Result<(), String> {
-    save_session(state)?;
-    save_settings(state)
+    let (store, snapshot, settings) = {
+        let p = state.borrow();
+        let tracks = p.library.tracks().iter().map(|path| path.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let current_index = p.library.current_index().unwrap_or(0);
+        let current_path = p.library.current_track().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+        let snapshot = SessionSnapshot {
+            tracks, current_index, current_path, shuffle: p.settings.shuffle,
+            repeat_enabled: p.settings.repeat_mode != 0, repeat_mode: p.settings.repeat_mode,
+            theme: p.settings.theme_name.clone(), ..SessionSnapshot::default()
+        };
+        (p.store.clone(), snapshot, p.settings.clone())
+    };
+    if let Some(store) = store {
+        store.save_session(&snapshot)?;
+        store.save_settings(&settings)?;
+    }
+    Ok(())
 }
