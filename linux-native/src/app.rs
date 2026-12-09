@@ -323,11 +323,14 @@ fn build_window(application: &adw::Application) {
             let player = state_for_next.borrow();
             let shuffled = if player.settings.shuffle && player.library.tracks().len() > 1 {
                 let current = player.library.current_index().unwrap_or(0);
-                let candidate = gtk::glib::random_int_range(
-                    0,
-                    player.library.tracks().len() as i32 - 1,
-                ) as usize;
-                Some(if candidate >= current { candidate + 1 } else { candidate })
+                let candidate =
+                    gtk::glib::random_int_range(0, player.library.tracks().len() as i32 - 1)
+                        as usize;
+                Some(if candidate >= current {
+                    candidate + 1
+                } else {
+                    candidate
+                })
             } else {
                 None
             };
