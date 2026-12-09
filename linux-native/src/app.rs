@@ -237,22 +237,21 @@ fn build_window(application: &adw::Application) {
     content.append(&player_panel);
     let footer = gtk::Label::new(Some("ICEVEIL STUDIOS"));
     footer.add_css_class("footer");
-    root.append(&header);
     root.append(&divider);
     root.append(&content);
     root.append(&status);
     root.append(&footer);
 
-    let window = adw::ApplicationWindow::builder()
+    let window = gtk::ApplicationWindow::builder()
         .application(application)
         .title("VOID PLAYER")
         .default_width(920)
         .default_height(760)
         .decorated(true)
         .resizable(true)
-        .content(&root)
         .build();
     window.set_titlebar(Some(&header));
+    window.set_child(Some(&root));
 
     rebuild_playlist(&state.borrow().library, &playlist, "");
     refresh_track_panel(&state, None);
