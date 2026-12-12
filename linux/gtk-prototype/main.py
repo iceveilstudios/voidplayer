@@ -43,20 +43,26 @@ class VoidEngine:
     def __init__(self, library_path: Path):
         self.library = ctypes.CDLL(str(library_path))
         lib = self.library
+        lib.ve_create.argtypes = []
         lib.ve_create.restype = ctypes.c_void_p
         lib.ve_destroy.argtypes = [ctypes.c_void_p]
+        lib.ve_destroy.restype = None
         lib.ve_load.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
         lib.ve_load.restype = ctypes.c_int
         lib.ve_play.argtypes = [ctypes.c_void_p]
         lib.ve_play.restype = ctypes.c_int
         lib.ve_pause.argtypes = [ctypes.c_void_p]
+        lib.ve_pause.restype = None
         lib.ve_stop.argtypes = [ctypes.c_void_p]
+        lib.ve_stop.restype = None
         lib.ve_set_position_ms.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
+        lib.ve_set_position_ms.restype = None
         lib.ve_get_position_ms.argtypes = [ctypes.c_void_p]
         lib.ve_get_position_ms.restype = ctypes.c_uint64
         lib.ve_get_duration_ms.argtypes = [ctypes.c_void_p]
         lib.ve_get_duration_ms.restype = ctypes.c_uint64
         lib.ve_set_volume.argtypes = [ctypes.c_void_p, ctypes.c_float]
+        lib.ve_set_volume.restype = None
         lib.ve_get_state.argtypes = [ctypes.c_void_p]
         lib.ve_get_state.restype = ctypes.c_int
         lib.ve_is_at_end.argtypes = [ctypes.c_void_p]
@@ -211,9 +217,6 @@ class VoidWindow(Gtk.ApplicationWindow):
         self.progress.set_draw_value(False)
         self.progress.set_hexpand(True)
         self.progress.connect("value-changed", self._on_progress_changed)
-        click = Gtk.GestureClick.new()
-        click.connect("released", self._on_progress_released)
-        self.progress.add_controller(click)
         progress_box.append(self.progress)
 
         times = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -354,12 +357,13 @@ class VoidWindow(Gtk.ApplicationWindow):
             self._refresh_playback()
 
     def _on_progress_changed(self, scale: Gtk.Scale) -> None:
+        # Gtk.Scale emits value-changed while the user drags or clicks the
+        # slider. Playback refreshes set _updating_scale to avoid seeking
+        # back to the position currently reported by the engine.
         if self._updating_scale:
             return
-
-    def _on_progress_released(self, _gesture: Gtk.GestureClick, _presses: int, _x: float, _y: float) -> None:
         if self.engine and self.current_file:
-            self.engine.set_position(int(self.progress.get_value()))
+            self.engine.set_position(int(scale.get_value()))
 
     def _on_volume_changed(self, scale: Gtk.Scale) -> None:
         if self.engine:
