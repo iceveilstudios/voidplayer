@@ -73,6 +73,8 @@ class VoidEngine:
         lib.ve_queue_clear.restype = None
         lib.ve_queue_add.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
         lib.ve_queue_add.restype = ctypes.c_int
+        lib.ve_queue_remove.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.ve_queue_remove.restype = ctypes.c_int
         lib.ve_queue_set_current.argtypes = [ctypes.c_void_p, ctypes.c_int]
         lib.ve_queue_set_current.restype = ctypes.c_int
         lib.ve_queue_get_current.argtypes = [ctypes.c_void_p]
