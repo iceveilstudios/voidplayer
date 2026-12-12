@@ -333,6 +333,21 @@ class VoidWindow(Gtk.ApplicationWindow):
         self.queue_label.add_css_class("queue-count")
         queue_header.append(self.queue_label)
 
+        remove_button = Gtk.Button(label="Remover")
+        remove_button.add_css_class("queue-action")
+        remove_button.connect("clicked", self._remove_selected_track)
+        queue_header.append(remove_button)
+
+        clear_button = Gtk.Button(label="Limpar")
+        clear_button.add_css_class("queue-action")
+        clear_button.connect("clicked", self._clear_queue)
+        queue_header.append(clear_button)
+
+        self.queue_search = Gtk.SearchEntry()
+        self.queue_search.set_placeholder_text("Pesquisar na fila...")
+        self.queue_search.connect("search-changed", self._filter_queue)
+        content.append(self.queue_search)
+
         self.queue_list = Gtk.ListBox()
         self.queue_list.add_css_class("queue-list")
         self.queue_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -473,6 +488,52 @@ class VoidWindow(Gtk.ApplicationWindow):
         has_queue = total > 0
         for button in (self.previous_button, self.next_button, self.shuffle_button, self.repeat_button):
             button.set_sensitive(has_queue)
+
+    def _filter_queue(self, entry: Gtk.SearchEntry) -> None:
+        query = entry.get_text().strip().casefold()
+        row = self.queue_list.get_first_child()
+        while row:
+            label = row.get_child()
+            text = label.get_text() if isinstance(label, Gtk.Label) else ""
+            row.set_visible(not query or query in text.casefold())
+            row = row.get_next_sibling()
+
+    def _remove_selected_track(self, _button: Gtk.Button) -> None:
+        row = self.queue_list.get_selected_row()
+        if row is None or not self.engine:
+            self.status.set_text("Selecione uma música para remover.")
+            return
+        index = row.get_index()
+        was_current = index == self.engine.queue_current()
+        if was_current:
+            self.engine.stop()
+            self.current_file = None
+            self.track_title.set_text("Nenhuma música selecionada")
+            self.track_subtitle.set_text("Escolha uma faixa da fila para reproduzir")
+            self.play_button.set_sensitive(False)
+            self.stop_button.set_sensitive(False)
+        if self.engine.queue_remove(index):
+            del self.queue[index]
+            self._queue_ui_state = None
+            self._update_queue_ui()
+            self.status.set_text("Música removida da fila")
+        else:
+            self.status.set_text("Não foi possível remover essa música.")
+
+    def _clear_queue(self, _button: Gtk.Button) -> None:
+        if not self.engine:
+            return
+        self.engine.stop()
+        self.engine.queue_clear()
+        self.queue.clear()
+        self.current_file = None
+        self.track_title.set_text("Nenhuma música selecionada")
+        self.track_subtitle.set_text("Abra arquivos para começar")
+        self.play_button.set_sensitive(False)
+        self.stop_button.set_sensitive(False)
+        self._queue_ui_state = None
+        self._update_queue_ui()
+        self.status.set_text("Fila limpa")
 
     def _on_queue_row_selected(self, _listbox: Gtk.ListBox, row: Gtk.ListBoxRow | None) -> None:
         if self._updating_queue_list or row is None:
