@@ -394,38 +394,44 @@ class VoidWindow(Gtk.ApplicationWindow):
             self.status.set_text(f"Não foi possível carregar o tema: {exc.message}")
 
     def _open_file(self, _button: Gtk.Button) -> None:
-        chooser = Gtk.FileChooserNative.new(
-            "Adicionar músicas", self, Gtk.FileChooserAction.OPEN, "Adicionar", "Cancelar"
-        )
-        chooser.set_select_multiple(True)
-        audio_filter = Gtk.FileFilter()
-        audio_filter.set_name("Arquivos de áudio")
-        for extension in sorted(AUDIO_EXTENSIONS):
-            audio_filter.add_pattern(f"*{extension}")
-            audio_filter.add_pattern(f"*{extension.upper()}")
-        chooser.add_filter(audio_filter)
-        chooser.connect("response", self._on_file_chosen)
-        chooser.show()
+        # Gtk.FileChooserNative has triggered GTK_IS_FILE_SYSTEM_MODEL
+        # criticals and a native segfault on some Mint/GTK installations.
+        # Gtk.FileDialog uses GTK's newer asynchronous chooser API.
+        dialog = Gtk.FileDialog.new()
+        dialog.set_title("Adicionar músicas")
+        dialog.set_modal(True)
+        dialog.open_multiple(self, None, self._on_files_chosen)
 
-    def _on_file_chosen(self, chooser: Gtk.FileChooserNative, response: int) -> None:
-        if response == Gtk.ResponseType.ACCEPT:
-            files = chooser.get_files()
-            added = 0
-            for index in range(files.get_n_items()):
-                file = files.get_item(index)
-                raw_path = file.get_path() if file else None
-                path = Path(raw_path) if raw_path else None
-                if path and path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS:
-                    if path not in self.queue and self.engine and self.engine.queue_add(str(path)):
-                        self.queue.append(path)
-                        added += 1
-            if added:
-                self._update_queue_ui()
-                if self.current_file is None:
-                    self._play_queue_index(0)
-                else:
-                    self.status.set_text(f"{added} música(s) adicionada(s) à fila")
-        chooser.destroy()
+    def _on_files_chosen(
+        self, dialog: Gtk.FileDialog, result: Gio.AsyncResult
+    ) -> None:
+        try:
+            files = dialog.open_multiple_finish(result)
+        except GLib.Error as exc:
+            # Cancellation is normal; report other chooser errors without
+            # terminating the player.
+            if getattr(exc, "code", None) is not None:
+                self.status.set_text(f"Não foi possível abrir o seletor: {exc.message}")
+            return
+
+        added = 0
+        for index in range(files.get_n_items()):
+            file = files.get_item(index)
+            raw_path = file.get_path() if file else None
+            path = Path(raw_path) if raw_path else None
+            if path and path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS:
+                if path not in self.queue and self.engine and self.engine.queue_add(str(path)):
+                    self.queue.append(path)
+                    added += 1
+
+        if added:
+            self._update_queue_ui()
+            if self.current_file is None:
+                self._play_queue_index(0)
+            else:
+                self.status.set_text(f"{added} música(s) adicionada(s) à fila")
+        elif files.get_n_items() > 0:
+            self.status.set_text("Nenhum arquivo de áudio compatível foi adicionado.")
 
     def _update_queue_ui(self) -> None:
         total = len(self.queue)
