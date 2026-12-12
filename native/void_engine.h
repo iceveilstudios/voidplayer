@@ -40,6 +40,7 @@ VOID_ENGINE_API const char* ve_get_last_error(ve_context* context);
 /* Native playlist and playback-mode controls. */
 VOID_ENGINE_API void ve_queue_clear(ve_context* context);
 VOID_ENGINE_API int ve_queue_add(ve_context* context, const char* utf8_path);
+VOID_ENGINE_API int ve_queue_remove(ve_context* context, int index);
 VOID_ENGINE_API int ve_queue_set_current(ve_context* context, int index);
 VOID_ENGINE_API int ve_queue_get_current(ve_context* context);
 VOID_ENGINE_API int ve_queue_next(ve_context* context, int track_ended);
