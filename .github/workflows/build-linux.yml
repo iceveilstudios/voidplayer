@@ -19,7 +19,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake git wget file libfuse2
+          sudo apt-get install -y build-essential cmake git wget file libfuse2 python3-gi gir1.2-gtk-4.0
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
@@ -73,6 +73,53 @@ jobs:
               raise SystemExit("Missing native API symbols: " + ", ".join(missing))
           print("VOID Engine C API loaded successfully.")
           PY
+
+      - name: Validate GTK4 prototype
+        run: |
+          /usr/bin/python3 -m py_compile linux/gtk-prototype/main.py
+          /usr/bin/python3 - <<'PY'
+          import gi
+          gi.require_version("Gtk", "4.0")
+          from gi.repository import Gtk
+          print("GTK", Gtk.get_major_version(), Gtk.get_minor_version(), "available")
+          PY
+
+      - name: Assemble GTK4 preview bundle
+        run: |
+          mkdir -p gtk4-preview
+          cp linux/gtk-prototype/main.py gtk4-preview/
+          cp linux/gtk-prototype/style.css gtk4-preview/
+          cp build/native-engine/native/Release/libvoid_engine.so gtk4-preview/
+          cat > gtk4-preview/run-void-player.sh <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+          export VOID_ENGINE_LIBRARY="$HERE/libvoid_engine.so"
+          exec /usr/bin/python3 "$HERE/main.py" "$@"
+          SH
+          chmod +x gtk4-preview/run-void-player.sh
+          cat > gtk4-preview/LEIA-ME.txt <<'TXT'
+          VOID PLAYER — GTK4 Linux Preview
+
+          Requisitos no Linux Mint 22.x / Ubuntu 24.04:
+            sudo apt update
+            sudo apt install python3-gi gir1.2-gtk-4.0
+
+          Extraia este pacote e execute dentro da pasta:
+            ./run-void-player.sh
+
+          Esta é uma prévia de desenvolvimento. Ela não substitui a versão
+          estável do VOID PLAYER. A biblioteca de áudio incluída é x86_64.
+          TXT
+          tar -czf VOID-PLAYER-GTK4-preview-linux-x86_64.tar.gz -C gtk4-preview .
+
+      - name: Upload GTK4 preview
+        uses: actions/upload-artifact@v5
+        with:
+          name: VOID-PLAYER-GTK4-preview-linux-x86_64
+          path: VOID-PLAYER-GTK4-preview-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Install Python dependencies
         run: |
