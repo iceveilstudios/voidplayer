@@ -135,6 +135,8 @@ class VoidEngine:
 
     def queue_add(self, path: str) -> bool:
         return bool(self.library.ve_queue_add(self.handle, path.encode("utf-8")))
+    def queue_remove(self, index: int) -> bool:
+        return bool(self.library.ve_queue_remove(self.handle, index))
 
     def queue_set_current(self, index: int) -> bool:
         return bool(self.library.ve_queue_set_current(self.handle, index))
@@ -486,6 +488,8 @@ class VoidWindow(Gtk.ApplicationWindow):
             self.queue_list.select_row(selected)
             self._queue_ui_state = state
             self._updating_queue_list = False
+            # Keep the active search applied after queue mutations/rebuilds.
+            self._filter_queue(self.queue_search)
 
         has_queue = total > 0
         for button in (self.previous_button, self.next_button, self.shuffle_button, self.repeat_button):
