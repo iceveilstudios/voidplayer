@@ -2,6 +2,9 @@ name: Build VOID PLAYER (Linux)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - testing
 
 permissions:
   contents: read
@@ -66,7 +69,7 @@ jobs:
               "ve_create", "ve_destroy", "ve_load", "ve_play", "ve_pause",
               "ve_set_position_ms", "ve_set_volume", "ve_queue_add",
               "ve_queue_next", "ve_queue_previous", "ve_queue_set_shuffle",
-              "ve_queue_set_repeat",
+              "ve_queue_set_repeat", "ve_queue_remove",
           )
           missing = [name for name in required if not hasattr(library, name)]
           if missing:
@@ -201,7 +204,17 @@ jobs:
           from gi.repository import Gtk
           print(f"GTK {Gtk.get_major_version()}.{Gtk.get_minor_version()} available")
           PY
-          test -f build/native-engine/native/Release/libvoid_engine.so
+          engine_so="build/native-engine/native/Release/libvoid_engine.so"
+          test -f "$engine_so"
+          python3 - <<'PY'
+          import ctypes
+          library = ctypes.CDLL("build/native-engine/native/Release/libvoid_engine.so")
+          required = ("ve_queue_add", "ve_queue_remove", "ve_queue_clear", "ve_queue_next")
+          missing = [name for name in required if not hasattr(library, name)]
+          if missing:
+              raise SystemExit("Missing native queue API: " + ", ".join(missing))
+          print("Native queue API verified.")
+          PY
 
       - name: Assemble Debian package
         run: |
@@ -237,7 +250,7 @@ jobs:
 
           cat > "$package_root/DEBIAN/control" <<'CONTROL'
           Package: void-player-gtk4-preview
-          Version: 0.1.1
+          Version: 0.1.2
           Section: sound
           Priority: optional
           Architecture: amd64
@@ -248,7 +261,7 @@ jobs:
           CONTROL
 
           dpkg-deb --build --root-owner-group "$package_root" \
-            VOID-PLAYER-GTK4-preview_0.1.1_amd64.deb
+            VOID-PLAYER-GTK4-preview_0.1.2_amd64.deb
           dpkg-deb --info VOID-PLAYER-GTK4-preview_0.1.1_amd64.deb
           dpkg-deb --contents VOID-PLAYER-GTK4-preview_0.1.1_amd64.deb
 
