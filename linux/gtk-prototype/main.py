@@ -69,6 +69,26 @@ class VoidEngine:
         lib.ve_is_at_end.restype = ctypes.c_int
         lib.ve_get_last_error.argtypes = [ctypes.c_void_p]
         lib.ve_get_last_error.restype = ctypes.c_char_p
+        lib.ve_queue_clear.argtypes = [ctypes.c_void_p]
+        lib.ve_queue_clear.restype = None
+        lib.ve_queue_add.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        lib.ve_queue_add.restype = ctypes.c_int
+        lib.ve_queue_set_current.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.ve_queue_set_current.restype = ctypes.c_int
+        lib.ve_queue_get_current.argtypes = [ctypes.c_void_p]
+        lib.ve_queue_get_current.restype = ctypes.c_int
+        lib.ve_queue_next.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.ve_queue_next.restype = ctypes.c_int
+        lib.ve_queue_previous.argtypes = [ctypes.c_void_p]
+        lib.ve_queue_previous.restype = ctypes.c_int
+        lib.ve_queue_set_shuffle.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.ve_queue_set_shuffle.restype = None
+        lib.ve_queue_get_shuffle.argtypes = [ctypes.c_void_p]
+        lib.ve_queue_get_shuffle.restype = ctypes.c_int
+        lib.ve_queue_set_repeat.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.ve_queue_set_repeat.restype = None
+        lib.ve_queue_get_repeat.argtypes = [ctypes.c_void_p]
+        lib.ve_queue_get_repeat.restype = ctypes.c_int
 
         self.handle = lib.ve_create()
         if not self.handle:
@@ -108,6 +128,36 @@ class VoidEngine:
         raw = self.library.ve_get_last_error(self.handle)
         return raw.decode("utf-8", errors="replace") if raw else "Erro desconhecido."
 
+    def queue_clear(self) -> None:
+        self.library.ve_queue_clear(self.handle)
+
+    def queue_add(self, path: str) -> bool:
+        return bool(self.library.ve_queue_add(self.handle, path.encode("utf-8")))
+
+    def queue_set_current(self, index: int) -> bool:
+        return bool(self.library.ve_queue_set_current(self.handle, index))
+
+    def queue_current(self) -> int:
+        return int(self.library.ve_queue_get_current(self.handle))
+
+    def queue_next(self, track_ended: bool = False) -> int:
+        return int(self.library.ve_queue_next(self.handle, int(track_ended)))
+
+    def queue_previous(self) -> int:
+        return int(self.library.ve_queue_previous(self.handle))
+
+    def set_shuffle(self, enabled: bool) -> None:
+        self.library.ve_queue_set_shuffle(self.handle, int(enabled))
+
+    def shuffle(self) -> bool:
+        return bool(self.library.ve_queue_get_shuffle(self.handle))
+
+    def set_repeat(self, enabled: bool) -> None:
+        self.library.ve_queue_set_repeat(self.handle, int(enabled))
+
+    def repeat(self) -> bool:
+        return bool(self.library.ve_queue_get_repeat(self.handle))
+
     def close(self) -> None:
         if self.handle:
             self.library.ve_destroy(self.handle)
@@ -127,8 +177,9 @@ class VoidWindow(Gtk.ApplicationWindow):
 
         self.engine: VoidEngine | None = None
         self.current_file: Path | None = None
+        self.queue: list[Path] = []
         self._updating_scale = False
-        self._was_playing = False
+        self._ended_handled = False
 
         engine_path = find_engine()
         if engine_path:
@@ -169,7 +220,7 @@ class VoidWindow(Gtk.ApplicationWindow):
         edition.set_xalign(0)
         top.append(edition)
 
-        open_button = Gtk.Button(label="Abrir música")
+        open_button = Gtk.Button(label="Adicionar músicas")
         open_button.add_css_class("open-button")
         open_button.connect("clicked", self._open_file)
         top.append(open_button)
@@ -235,7 +286,13 @@ class VoidWindow(Gtk.ApplicationWindow):
         controls.set_halign(Gtk.Align.CENTER)
         content.append(controls)
 
+        self.shuffle_button = self._icon_button("media-playlist-shuffle-symbolic", "Aleatório")
+        self.shuffle_button.connect("clicked", self._toggle_shuffle)
+        self.shuffle_button.set_sensitive(False)
+        controls.append(self.shuffle_button)
+
         self.previous_button = self._icon_button("media-skip-backward-symbolic", "Faixa anterior")
+        self.previous_button.connect("clicked", self._previous_track)
         self.previous_button.set_sensitive(False)
         controls.append(self.previous_button)
 
@@ -251,6 +308,21 @@ class VoidWindow(Gtk.ApplicationWindow):
         self.stop_button.set_sensitive(False)
         self.stop_button.connect("clicked", self._stop_playback)
         controls.append(self.stop_button)
+
+        self.next_button = self._icon_button("media-skip-forward-symbolic", "Próxima faixa")
+        self.next_button.connect("clicked", self._next_track)
+        self.next_button.set_sensitive(False)
+        controls.append(self.next_button)
+
+        self.repeat_button = self._icon_button("media-playlist-repeat-symbolic", "Repetir faixa")
+        self.repeat_button.connect("clicked", self._toggle_repeat)
+        self.repeat_button.set_sensitive(False)
+        controls.append(self.repeat_button)
+
+        self.queue_label = Gtk.Label(label="Fila vazia")
+        self.queue_label.add_css_class("track-subtitle")
+        self.queue_label.set_margin_top(6)
+        content.append(self.queue_label)
 
         volume_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         volume_row.set_halign(Gtk.Align.CENTER)
@@ -298,8 +370,9 @@ class VoidWindow(Gtk.ApplicationWindow):
 
     def _open_file(self, _button: Gtk.Button) -> None:
         chooser = Gtk.FileChooserNative.new(
-            "Abrir música", self, Gtk.FileChooserAction.OPEN, "Abrir", "Cancelar"
+            "Adicionar músicas", self, Gtk.FileChooserAction.OPEN, "Adicionar", "Cancelar"
         )
+        chooser.set_select_multiple(True)
         audio_filter = Gtk.FileFilter()
         audio_filter.set_name("Arquivos de áudio")
         for extension in sorted(AUDIO_EXTENSIONS):
@@ -311,25 +384,63 @@ class VoidWindow(Gtk.ApplicationWindow):
 
     def _on_file_chosen(self, chooser: Gtk.FileChooserNative, response: int) -> None:
         if response == Gtk.ResponseType.ACCEPT:
-            file = chooser.get_file()
-            path = Path(file.get_path()) if file and file.get_path() else None
-            if path and path.is_file():
-                self._load_track(path)
+            files = chooser.get_files()
+            added = 0
+            for index in range(files.get_n_items()):
+                file = files.get_item(index)
+                raw_path = file.get_path() if file else None
+                path = Path(raw_path) if raw_path else None
+                if path and path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS:
+                    if path not in self.queue and self.engine and self.engine.queue_add(str(path)):
+                        self.queue.append(path)
+                        added += 1
+            if added:
+                self._update_queue_ui()
+                if self.current_file is None:
+                    self._play_queue_index(0)
+                else:
+                    self.status.set_text(f"{added} música(s) adicionada(s) à fila")
         chooser.destroy()
 
-    def _load_track(self, path: Path) -> None:
+    def _update_queue_ui(self) -> None:
+        total = len(self.queue)
+        current = self.engine.queue_current() if self.engine else -1
+        self.queue_label.set_text(
+            f"Fila: {total} música(s)" + (f"  •  {current + 1}/{total}" if current >= 0 else "")
+        )
+        has_queue = total > 0
+        for button in (self.previous_button, self.next_button, self.shuffle_button, self.repeat_button):
+            button.set_sensitive(has_queue)
+
+    def _play_queue_index(self, index: int) -> None:
+        if not self.engine or not 0 <= index < len(self.queue):
+            return
+        if not self.engine.queue_set_current(index):
+            self.status.set_text("Não foi possível selecionar essa faixa na fila.")
+            return
+        self._load_track(self.queue[index], add_to_queue=False)
+
+    def _load_track(self, path: Path, add_to_queue: bool = True) -> None:
         if not self.engine:
             self.status.set_text(self.engine_error)
             return
+        if add_to_queue and path not in self.queue:
+            if not self.engine.queue_add(str(path)):
+                self.status.set_text("Não foi possível adicionar a música à fila.")
+                return
+            self.queue.append(path)
+            self.engine.queue_set_current(len(self.queue) - 1)
+            self._update_queue_ui()
         if not self.engine.load(str(path)):
             self.status.set_text(self.engine.error())
             return
+        self._ended_handled = False
         self.current_file = path
         self.track_title.set_text(path.stem)
         self.track_subtitle.set_text("Arquivo local  •  VOID Engine")
         self.play_button.set_sensitive(True)
         self.stop_button.set_sensitive(True)
-        self.previous_button.set_sensitive(False)
+        self._update_queue_ui()
         self.engine.set_volume(self.volume.get_value() / 100.0)
         if self.engine.play():
             self.status.set_text("Reproduzindo")
@@ -356,6 +467,40 @@ class VoidWindow(Gtk.ApplicationWindow):
             self._update_play_icon()
             self._refresh_playback()
 
+    def _next_track(self, _button: Gtk.Button | None = None) -> None:
+        if not self.engine:
+            return
+        index = self.engine.queue_next(False)
+        if index >= 0:
+            self._play_queue_index(index)
+        else:
+            self.status.set_text("Fim da fila")
+
+    def _previous_track(self, _button: Gtk.Button) -> None:
+        if not self.engine:
+            return
+        index = self.engine.queue_previous()
+        if index >= 0:
+            self._play_queue_index(index)
+
+    def _toggle_shuffle(self, _button: Gtk.Button) -> None:
+        if not self.engine:
+            return
+        enabled = not self.engine.shuffle()
+        self.engine.set_shuffle(enabled)
+        self.shuffle_button.set_opacity(1.0 if enabled else 0.65)
+        self.shuffle_button.set_tooltip_text("Aleatório: ligado" if enabled else "Aleatório: desligado")
+        self.status.set_text("Modo aleatório ativado" if enabled else "Modo aleatório desativado")
+
+    def _toggle_repeat(self, _button: Gtk.Button) -> None:
+        if not self.engine:
+            return
+        enabled = not self.engine.repeat()
+        self.engine.set_repeat(enabled)
+        self.repeat_button.set_opacity(1.0 if enabled else 0.65)
+        self.repeat_button.set_tooltip_text("Repetição: ligada" if enabled else "Repetição: desligada")
+        self.status.set_text("Repetição ativada" if enabled else "Repetição desativada")
+
     def _on_progress_changed(self, scale: Gtk.Scale) -> None:
         # Gtk.Scale emits value-changed while the user drags or clicks the
         # slider. Playback refreshes set _updating_scale to avoid seeking
@@ -381,8 +526,14 @@ class VoidWindow(Gtk.ApplicationWindow):
         self.elapsed.set_text(format_time(position))
         self.remaining.set_text(format_time(duration))
         self._update_play_icon()
-        if self.engine.at_end():
-            self.status.set_text("Faixa concluída")
+        if self.engine.at_end() and not self._ended_handled:
+            self._ended_handled = True
+            index = self.engine.queue_next(True)
+            if index >= 0:
+                self._play_queue_index(index)
+            else:
+                self.status.set_text("Fim da fila")
+        self._update_queue_ui()
         return GLib.SOURCE_CONTINUE
 
     def _update_play_icon(self) -> None:
