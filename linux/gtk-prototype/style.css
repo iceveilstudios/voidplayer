@@ -226,3 +226,23 @@ scale slider {
   font-size: 11px;
   padding: 10px 20px 16px;
 }
+
+
+.queue-action {
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: #BFAEB5;
+  font-size: 10px;
+  background: #171219;
+  border-color: #30202A;
+}
+
+.queue-action:hover {
+  color: #F1EDF0;
+  background: #2A1720;
+  border-color: #8C3549;
+}
+
+queue-search entry {
+  border-radius: 9px;
+}
