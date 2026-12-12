@@ -394,6 +394,28 @@ int ve_queue_add(ve_context* context, const char* utf8_path)
     return 1;
 }
 
+int ve_queue_remove(ve_context* context, int index)
+{
+    if (!context || index < 0 || (size_t)index >= context->queue_count) {
+        return 0;
+    }
+
+    free(context->queue[index]);
+    if ((size_t)index + 1 < context->queue_count) {
+        memmove(&context->queue[index], &context->queue[index + 1],
+                (context->queue_count - (size_t)index - 1) * sizeof(*context->queue));
+    }
+    --context->queue_count;
+
+    if (context->queue_count == 0 || context->current_index == index) {
+        context->current_index = -1;
+    } else if (context->current_index > index) {
+        --context->current_index;
+    }
+
+    return 1;
+}
+
 int ve_queue_set_current(ve_context* context, int index)
 {
     if (!context || index < 0 || (size_t)index >= context->queue_count) {
