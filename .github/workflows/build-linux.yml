@@ -262,13 +262,13 @@ jobs:
 
           dpkg-deb --build --root-owner-group "$package_root" \
             VOID-PLAYER-GTK4-preview_0.1.2_amd64.deb
-          dpkg-deb --info VOID-PLAYER-GTK4-preview_0.1.1_amd64.deb
-          dpkg-deb --contents VOID-PLAYER-GTK4-preview_0.1.1_amd64.deb
+          dpkg-deb --info VOID-PLAYER-GTK4-preview_0.1.2_amd64.deb
+          dpkg-deb --contents VOID-PLAYER-GTK4-preview_0.1.2_amd64.deb
 
       - name: Upload GTK4 Debian package
         uses: actions/upload-artifact@v5
         with:
           name: VOID-PLAYER-GTK4-preview-deb-amd64
-          path: VOID-PLAYER-GTK4-preview_0.1.1_amd64.deb
+          path: VOID-PLAYER-GTK4-preview_0.1.2_amd64.deb
           if-no-files-found: error
           retention-days: 14
