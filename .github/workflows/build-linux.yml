@@ -168,3 +168,94 @@ jobs:
           path: VOID-PLAYER-Linux-x86_64.AppImage
           if-no-files-found: error
           retention-days: 14
+
+  build-gtk4-deb:
+    name: Build GTK4 Preview (.deb)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake git dpkg-dev python3-gi gir1.2-gtk-4.0
+
+      - name: Configure native VOID Engine
+        run: |
+          cmake -S . -B build/native-engine \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+
+      - name: Compile native VOID Engine
+        run: cmake --build build/native-engine --config Release --parallel 2
+
+      - name: Validate GTK4 preview
+        run: |
+          /usr/bin/python3 -m py_compile linux/gtk-prototype/main.py
+          /usr/bin/python3 - <<'PY'
+          import gi
+          gi.require_version("Gtk", "4.0")
+          from gi.repository import Gtk
+          print(f"GTK {Gtk.get_major_version()}.{Gtk.get_minor_version()} available")
+          PY
+          test -f build/native-engine/native/Release/libvoid_engine.so
+
+      - name: Assemble Debian package
+        run: |
+          package_root="$PWD/pkgroot"
+          app_dir="$package_root/usr/lib/void-player-gtk4"
+          mkdir -p "$app_dir" "$package_root/usr/bin" \
+            "$package_root/usr/share/applications" "$package_root/DEBIAN"
+
+          install -m 0644 linux/gtk-prototype/main.py "$app_dir/main.py"
+          install -m 0644 linux/gtk-prototype/style.css "$app_dir/style.css"
+          install -m 0644 build/native-engine/native/Release/libvoid_engine.so \
+            "$app_dir/libvoid_engine.so"
+
+          cat > "$package_root/usr/bin/void-player-gtk4" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          export VOID_ENGINE_LIBRARY="/usr/lib/void-player-gtk4/libvoid_engine.so"
+          exec /usr/bin/python3 /usr/lib/void-player-gtk4/main.py "$@"
+          SH
+          chmod 0755 "$package_root/usr/bin/void-player-gtk4"
+
+          cat > "$package_root/usr/share/applications/void-player-gtk4.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Name=VOID PLAYER GTK4 Preview
+          Comment=Prévia de desenvolvimento do VOID PLAYER
+          Exec=/usr/bin/void-player-gtk4
+          Icon=multimedia-player
+          Terminal=false
+          Type=Application
+          Categories=AudioVideo;Audio;Player;
+          StartupNotify=true
+          DESKTOP
+
+          cat > "$package_root/DEBIAN/control" <<'CONTROL'
+          Package: void-player-gtk4-preview
+          Version: 0.1.0
+          Section: sound
+          Priority: optional
+          Architecture: amd64
+          Depends: python3, python3-gi, gir1.2-gtk-4.0, libc6, libasound2t64 | libasound2, libpulse0
+          Maintainer: Iceveil Studios
+          Description: VOID PLAYER GTK4 development preview
+           Linux-only preview build of VOID PLAYER using GTK4 and the native C audio engine.
+          CONTROL
+
+          dpkg-deb --build --root-owner-group "$package_root" \
+            VOID-PLAYER-GTK4-preview_0.1.0_amd64.deb
+          dpkg-deb --info VOID-PLAYER-GTK4-preview_0.1.0_amd64.deb
+          dpkg-deb --contents VOID-PLAYER-GTK4-preview_0.1.0_amd64.deb
+
+      - name: Upload GTK4 Debian package
+        uses: actions/upload-artifact@v5
+        with:
+          name: VOID-PLAYER-GTK4-preview-deb-amd64
+          path: VOID-PLAYER-GTK4-preview_0.1.0_amd64.deb
+          if-no-files-found: error
+          retention-days: 14
