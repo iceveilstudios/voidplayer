@@ -319,10 +319,35 @@ class VoidWindow(Gtk.ApplicationWindow):
         self.repeat_button.set_sensitive(False)
         controls.append(self.repeat_button)
 
+        queue_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        queue_header.set_margin_top(4)
+        content.append(queue_header)
+
+        queue_heading = Gtk.Label(label="PRÓXIMAS FAIXAS")
+        queue_heading.add_css_class("queue-heading")
+        queue_heading.set_xalign(0)
+        queue_heading.set_hexpand(True)
+        queue_header.append(queue_heading)
+
         self.queue_label = Gtk.Label(label="Fila vazia")
-        self.queue_label.add_css_class("track-subtitle")
-        self.queue_label.set_margin_top(6)
-        content.append(self.queue_label)
+        self.queue_label.add_css_class("queue-count")
+        queue_header.append(self.queue_label)
+
+        self.queue_list = Gtk.ListBox()
+        self.queue_list.add_css_class("queue-list")
+        self.queue_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.queue_list.connect("row-selected", self._on_queue_row_selected)
+
+        self.queue_scroller = Gtk.ScrolledWindow()
+        self.queue_scroller.add_css_class("queue-scroller")
+        self.queue_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.queue_scroller.set_min_content_height(72)
+        self.queue_scroller.set_max_content_height(126)
+        self.queue_scroller.set_propagate_natural_height(True)
+        self.queue_scroller.set_child(self.queue_list)
+        content.append(self.queue_scroller)
+        self._queue_ui_state = None
+        self._updating_queue_list = False
 
         volume_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         volume_row.set_halign(Gtk.Align.CENTER)
@@ -405,12 +430,50 @@ class VoidWindow(Gtk.ApplicationWindow):
     def _update_queue_ui(self) -> None:
         total = len(self.queue)
         current = self.engine.queue_current() if self.engine else -1
-        self.queue_label.set_text(
-            f"Fila: {total} música(s)" + (f"  •  {current + 1}/{total}" if current >= 0 else "")
-        )
+        self.queue_label.set_text(f"{total} faixa(s)")
+        state = (tuple(str(path) for path in self.queue), current)
+
+        if state != self._queue_ui_state:
+            self._updating_queue_list = True
+            child = self.queue_list.get_first_child()
+            while child:
+                next_child = child.get_next_sibling()
+                self.queue_list.remove(child)
+                child = next_child
+
+            for index, path in enumerate(self.queue):
+                row = Gtk.ListBoxRow()
+                row.set_activatable(True)
+                row.set_selectable(True)
+                row_label = Gtk.Label(label=path.stem)
+                row_label.add_css_class("queue-track-label")
+                row_label.set_xalign(0)
+                row_label.set_ellipsize(3)
+                row_label.set_max_width_chars(64)
+                row_label.set_margin_start(12)
+                row_label.set_margin_end(12)
+                row_label.set_margin_top(8)
+                row_label.set_margin_bottom(8)
+                row.set_child(row_label)
+                if index == current:
+                    row.add_css_class("current-track")
+                self.queue_list.append(row)
+
+            selected = self.queue_list.get_row_at_index(current) if 0 <= current < total else None
+            self.queue_list.select_row(selected)
+            self._queue_ui_state = state
+            self._updating_queue_list = False
+
         has_queue = total > 0
         for button in (self.previous_button, self.next_button, self.shuffle_button, self.repeat_button):
             button.set_sensitive(has_queue)
+
+    def _on_queue_row_selected(self, _listbox: Gtk.ListBox, row: Gtk.ListBoxRow | None) -> None:
+        if self._updating_queue_list or row is None:
+            return
+        index = row.get_index()
+        if index >= 0 and self.engine and index != self.engine.queue_current():
+            self._play_queue_index(index)
 
     def _play_queue_index(self, index: int) -> None:
         if not self.engine or not 0 <= index < len(self.queue):
