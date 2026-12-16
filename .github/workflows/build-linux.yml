@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   build-linux:
-    name: Build Linux x86_64 AppImage
+    name: Build Linux x86_64
     runs-on: ubuntu-22.04
     timeout-minutes: 45
 
@@ -19,7 +19,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake git wget file libfuse2
+          sudo apt-get install -y build-essential cmake git wget file libfuse2 pkg-config libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
@@ -34,16 +34,55 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Configure native VOID Engine
+      - name: Configure Linux GStreamer audio engine
         run: |
-          cmake -S . -B build/native-engine \
+          cmake -S . -B build/gstreamer-engine \
+            -DVOID_AUDIO_BACKEND=GSTREAMER \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 
-      - name: Compile native VOID Engine
+      - name: Compile Linux GStreamer audio engine
+        run: cmake --build build/gstreamer-engine --config Release --parallel 2
+
+      - name: Verify Linux GStreamer engine
+        run: |
+          engine_so="build/gstreamer-engine/native/Release/libvoid_engine.so"
+          test -f "$engine_so"
+          file "$engine_so"
+          ldd "$engine_so" | tee gstreamer-dependencies.txt
+          if grep -q "not found" gstreamer-dependencies.txt; then
+            echo "The GStreamer engine has unresolved shared-library dependencies."
+            exit 1
+          fi
+          python - <<'PY'
+          import ctypes
+
+          library = ctypes.CDLL(
+              "build/gstreamer-engine/native/Release/libvoid_engine.so"
+          )
+          required = (
+              "ve_create", "ve_destroy", "ve_load", "ve_play", "ve_pause",
+              "ve_set_position_ms", "ve_set_volume", "ve_queue_add",
+              "ve_queue_next", "ve_queue_previous", "ve_queue_set_shuffle",
+              "ve_queue_set_repeat",
+          )
+          missing = [name for name in required if not hasattr(library, name)]
+          if missing:
+              raise SystemExit("Missing native API symbols: " + ", ".join(missing))
+          print("Linux GStreamer VOID Engine C API loaded successfully.")
+          PY
+
+      - name: Configure portable AppImage audio engine
+        run: |
+          cmake -S . -B build/native-engine \
+            -DVOID_AUDIO_BACKEND=MINIAUDIO \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+
+      - name: Compile portable AppImage audio engine
         run: cmake --build build/native-engine --config Release --parallel 2
 
-      - name: Verify native library
+      - name: Verify portable native library
         run: |
           engine_so="build/native-engine/native/Release/libvoid_engine.so"
           test -f "$engine_so"
@@ -54,7 +93,7 @@ jobs:
             exit 1
           fi
 
-      - name: Check native C API
+      - name: Check portable native C API
         run: |
           python - <<'PY'
           import ctypes
@@ -71,7 +110,7 @@ jobs:
           missing = [name for name in required if not hasattr(library, name)]
           if missing:
               raise SystemExit("Missing native API symbols: " + ", ".join(missing))
-          print("VOID Engine C API loaded successfully.")
+          print("Portable VOID Engine C API loaded successfully.")
           PY
 
       - name: Install Python dependencies
