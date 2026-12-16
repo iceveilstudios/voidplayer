@@ -151,6 +151,7 @@ void-player/
 │       └── build.yml
 ├── native/
 │   ├── void_engine.c
+│   ├── void_engine_gstreamer.c
 │   └── void_engine.h
 ├── packaging/
 │   └── linux/
