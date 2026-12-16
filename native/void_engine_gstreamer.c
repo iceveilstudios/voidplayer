@@ -70,6 +70,14 @@ static void ve_process_bus(ve_context* context)
     }
 }
 
+static void ve_clear_bus(ve_context* context)
+{
+    if (!context || !context->bus) return;
+    GstMessage* message = NULL;
+    while ((message = gst_bus_pop(context->bus)) != NULL)
+        gst_message_unref(message);
+}
+
 static uint32_t ve_random_next(ve_context* context)
 {
     uint32_t value = context->random_state;
@@ -133,10 +141,7 @@ int ve_load(ve_context* context, const char* utf8_path)
 
     gst_element_set_state(context->player, GST_STATE_READY);
 
-    GstMessage* pending = NULL;
-    while ((pending = gst_bus_pop(context->bus)) != NULL)
-        gst_message_unref(pending);
-
+    ve_clear_bus(context);
     g_object_set(context->player, "uri", uri, "volume", context->volume, NULL);
 
     g_free(context->current_uri);
@@ -145,8 +150,12 @@ int ve_load(ve_context* context, const char* utf8_path)
 
     context->state = 0;
     context->ended = 0;
+    if (!context->current_uri) {
+        ve_set_error(context, "Memória insuficiente para carregar o caminho da música.");
+        return 0;
+    }
     ve_set_error(context, NULL);
-    return context->current_uri != NULL;
+    return 1;
 }
 
 int ve_play(ve_context* context)
@@ -154,6 +163,7 @@ int ve_play(ve_context* context)
     if (!context || !context->player || !context->current_uri) return 0;
 
     if (context->ended) {
+        ve_clear_bus(context);
         gst_element_seek_simple(
             context->player, GST_FORMAT_TIME,
             (GstSeekFlags)(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT), 0);
@@ -187,6 +197,7 @@ void ve_stop(ve_context* context)
 {
     if (!context || !context->player) return;
     gst_element_set_state(context->player, GST_STATE_READY);
+    ve_clear_bus(context);
     context->state = 0;
     context->ended = 0;
 }
