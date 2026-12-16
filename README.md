@@ -4,7 +4,7 @@ A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
 **Version:** 0.5.0  
 **Platforms:** Windows x64 and Linux x86_64  
-**Native engine:** C + miniaudio  
+**Native engine:** C + GStreamer on Linux; C + miniaudio on Windows  
 **Interface and complementary features:** Python + PySide6  
 **Metadata and artwork:** Mutagen
 
@@ -31,11 +31,11 @@ When a track has no embedded artwork, VOID PLAYER uses its default red accent.
 
 ## Architecture
 
-The **VOID Engine** is the native playback layer written in C. It uses miniaudio for audio output, decoding, seeking and playback state.
+The **VOID Engine** is the native playback layer written in C. Linux uses GStreamer for decoding, playback, seeking and audio output through the system's selected audio backend. Windows continues to use miniaudio.
 
 The Python layer remains responsible for the PySide6 interface, local history, session persistence and artwork/metadata processing. Python communicates with the native engine through a small C API exposed by a DLL/shared library and loaded with ctypes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
 
-The native engine owns queue navigation and shuffle/repeat decisions. When the native library is not present, Python keeps a compatibility fallback for those operations.
+The native library keeps the same C API on both platforms. When the native library is not present, Python keeps a compatibility fallback for playback and queue operations.
 
 The native engine currently handles:
 
@@ -58,7 +58,10 @@ For building the native engine:
 
 - CMake 3.20+
 - A C compiler (Visual Studio Build Tools on Windows; GCC or Clang on Linux)
-- Git, so CMake can fetch the pinned miniaudio source
+- Git, so CMake can fetch the pinned miniaudio source on Windows
+- Linux: pkg-config, GStreamer 1.18+ development files and GStreamer base-plugin development files
+
+For Linux playback, install GStreamer runtime libraries and the base/good plugin sets. Additional codecs depend on the installed GStreamer plugins.
 
 ## Build the native engine on Windows
 
@@ -86,9 +89,10 @@ The Windows GitHub Actions workflow performs these steps and packages the applic
 
 ## Build the native engine on Linux
 
-From the repository root:
+From the repository root, install the GStreamer development packages first. The default Linux backend is GStreamer:
 
 ```bash
+sudo apt install build-essential cmake pkg-config libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 cmake -S . -B build/native-engine -DCMAKE_BUILD_TYPE=Release
 cmake --build build/native-engine --config Release --parallel 2
 ```
@@ -106,7 +110,7 @@ python3 -m pip install -r requirements.txt
 python3 main.py
 ```
 
-The Linux GitHub Actions workflow builds the native library, packages the Python interface and creates a portable x86_64 AppImage. It is triggered manually; it does not run on every push.
+The Linux workflow currently compiles and validates the GStreamer engine, then separately builds the existing miniaudio-based AppImage so the portable package remains compatible during the transition to the new Linux package. The workflow is triggered manually; it does not run on every push.
 
 ## Run the Python interface
 
@@ -169,7 +173,7 @@ Richer metadata display, visualizers, lyrics, global shortcuts and system-tray i
 
 ## Third-party components
 
-The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms.
+Windows uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. Linux uses [GStreamer](https://gstreamer.freedesktop.org/). miniaudio is available under public-domain or MIT No Attribution terms.
 
 ## License
 
