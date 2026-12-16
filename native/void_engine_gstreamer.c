@@ -115,7 +115,7 @@ void ve_destroy(ve_context* context)
     if (context->bus) gst_object_unref(context->bus);
 
     ve_queue_clear(context);
-    free(context->current_uri);
+    g_free(context->current_uri);
     free(context);
 }
 
@@ -132,10 +132,15 @@ int ve_load(ve_context* context, const char* utf8_path)
     }
 
     gst_element_set_state(context->player, GST_STATE_READY);
+
+    GstMessage* pending = NULL;
+    while ((pending = gst_bus_pop(context->bus)) != NULL)
+        gst_message_unref(pending);
+
     g_object_set(context->player, "uri", uri, "volume", context->volume, NULL);
 
-    free(context->current_uri);
-    context->current_uri = strdup(uri);
+    g_free(context->current_uri);
+    context->current_uri = g_strdup(uri);
     g_free(uri);
 
     context->state = 0;
@@ -252,7 +257,7 @@ const char* ve_get_last_error(ve_context* context)
 void ve_queue_clear(ve_context* context)
 {
     if (!context) return;
-    for (size_t i = 0; i < context->queue_count; ++i) free(context->queue[i]);
+    for (size_t i = 0; i < context->queue_count; ++i) g_free(context->queue[i]);
     free(context->queue);
     context->queue = NULL;
     context->queue_count = 0;
@@ -275,7 +280,7 @@ int ve_queue_add(ve_context* context, const char* utf8_path)
         context->queue_capacity = next;
     }
 
-    char* copy = strdup(utf8_path);
+    char* copy = g_strdup(utf8_path);
     if (!copy) return 0;
     context->queue[context->queue_count++] = copy;
     return 1;
