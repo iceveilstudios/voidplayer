@@ -142,6 +142,78 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install pyinstaller
 
+      - name: Package Linux GStreamer application for Debian
+        run: |
+          engine_so="build/gstreamer-engine/native/Release/libvoid_engine.so"
+          python -m PyInstaller \
+            --noconfirm \
+            --clean \
+            --windowed \
+            --onedir \
+            --name Void-Player \
+            --distpath dist-deb \
+            --workpath build/pyinstaller-deb \
+            --add-binary "$engine_so:void_player/native" \
+            --collect-all PySide6.QtMultimedia \
+            --collect-all mutagen \
+            main.py
+
+      - name: Assemble Debian package
+        run: |
+          package_root="debian-package"
+          install -d "$package_root/DEBIAN"
+          install -d "$package_root/opt/void-player"
+          install -d "$package_root/usr/bin"
+          install -d "$package_root/usr/share/applications"
+          install -d "$package_root/usr/share/icons/hicolor/scalable/apps"
+
+          cp -a dist-deb/Void-Player/. "$package_root/opt/void-player/"
+          install -m 644 packaging/linux/void-player.svg \
+            "$package_root/usr/share/icons/hicolor/scalable/apps/void-player.svg"
+
+          cat > "$package_root/usr/bin/void-player" <<'EOF'
+          #!/bin/sh
+          exec /opt/void-player/Void-Player "$@"
+          EOF
+          chmod 755 "$package_root/usr/bin/void-player"
+
+          cat > "$package_root/usr/share/applications/void-player.desktop" <<'EOF'
+          [Desktop Entry]
+          Name=VOID PLAYER
+          Comment=Offline desktop music player
+          Exec=void-player %U
+          Icon=void-player
+          Terminal=false
+          Type=Application
+          Categories=AudioVideo;Audio;Player;
+          StartupNotify=true
+          EOF
+
+          cat > "$package_root/DEBIAN/control" <<'EOF'
+          Package: void-player
+          Version: 0.5.0
+          Section: sound
+          Priority: optional
+          Architecture: amd64
+          Depends: libc6, libstdc++6, libgcc-s1, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
+          Maintainer: Iceveil Studios
+          Description: VOID PLAYER - offline desktop music player
+           A lightweight desktop music player using the native GStreamer audio
+           engine on Linux.
+          EOF
+
+          dpkg-deb --root-owner-group --build "$package_root" VOID-PLAYER-Linux-amd64.deb
+          dpkg-deb --info VOID-PLAYER-Linux-amd64.deb
+          dpkg-deb --contents VOID-PLAYER-Linux-amd64.deb
+
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v5
+        with:
+          name: VOID-PLAYER-deb-amd64
+          path: VOID-PLAYER-Linux-amd64.deb
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Package application
         run: |
           engine_so="build/native-engine/native/Release/libvoid_engine.so"
