@@ -69,7 +69,30 @@ jobs:
           missing = [name for name in required if not hasattr(library, name)]
           if missing:
               raise SystemExit("Missing native API symbols: " + ", ".join(missing))
-          print("Linux GStreamer VOID Engine C API loaded successfully.")
+
+          library.ve_create.restype = ctypes.c_void_p
+          library.ve_destroy.argtypes = [ctypes.c_void_p]
+          library.ve_queue_add.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+          library.ve_queue_add.restype = ctypes.c_int
+          library.ve_queue_set_current.argtypes = [ctypes.c_void_p, ctypes.c_int]
+          library.ve_queue_set_current.restype = ctypes.c_int
+          library.ve_queue_get_current.argtypes = [ctypes.c_void_p]
+          library.ve_queue_get_current.restype = ctypes.c_int
+
+          context = library.ve_create()
+          if not context:
+              raise SystemExit("GStreamer VOID Engine initialization failed.")
+          try:
+              if not library.ve_queue_add(context, b"/tmp/void-smoke-test.ogg"):
+                  raise SystemExit("GStreamer engine queue smoke test failed.")
+              if not library.ve_queue_set_current(context, 0):
+                  raise SystemExit("GStreamer engine queue selection failed.")
+              if library.ve_queue_get_current(context) != 0:
+                  raise SystemExit("GStreamer engine queue state is inconsistent.")
+          finally:
+              library.ve_destroy(context)
+
+          print("Linux GStreamer VOID Engine initialization and C API smoke test passed.")
           PY
 
       - name: Configure portable AppImage audio engine
