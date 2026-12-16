@@ -48,7 +48,7 @@ elseif(VOID_AUDIO_BACKEND STREQUAL "MINIAUDIO")
     )
 
     target_include_directories(void_engine PRIVATE
-        "\${miniaudio_SOURCE_DIR}"
+        "${miniaudio_SOURCE_DIR}"
     )
 
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -56,12 +56,12 @@ elseif(VOID_AUDIO_BACKEND STREQUAL "MINIAUDIO")
         target_link_libraries(void_engine PRIVATE
             Threads::Threads
             m
-            \${CMAKE_DL_LIBS}
+            ${CMAKE_DL_LIBS}
         )
     endif()
 
 else()
-    message(FATAL_ERROR "Unknown VOID_AUDIO_BACKEND: \${VOID_AUDIO_BACKEND}")
+    message(FATAL_ERROR "Unknown VOID_AUDIO_BACKEND: ${VOID_AUDIO_BACKEND}")
 endif()
 
 target_compile_features(void_engine PRIVATE c_std_11)
@@ -69,9 +69,9 @@ target_compile_definitions(void_engine PRIVATE VOID_ENGINE_BUILD)
 
 set_target_properties(void_engine PROPERTIES
     OUTPUT_NAME "void_engine"
-    RUNTIME_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/native/$<CONFIG>"
-    LIBRARY_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/native/$<CONFIG>"
-    ARCHIVE_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/native/$<CONFIG>"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native/$<CONFIG>"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native/$<CONFIG>"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native/$<CONFIG>"
 )
 
 if(MSVC)
