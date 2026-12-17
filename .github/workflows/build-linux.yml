@@ -19,7 +19,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake git wget file libfuse2 pkg-config libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          sudo apt-get install -y build-essential cmake git file pkg-config libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
@@ -95,53 +95,6 @@ jobs:
           print("Linux GStreamer VOID Engine initialization and C API smoke test passed.")
           PY
 
-      - name: Configure portable AppImage audio engine
-        run: |
-          cmake -S . -B build/native-engine \
-            -DVOID_AUDIO_BACKEND=MINIAUDIO \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-
-      - name: Compile portable AppImage audio engine
-        run: cmake --build build/native-engine --config Release --parallel 2
-
-      - name: Verify portable native library
-        run: |
-          engine_so="build/native-engine/native/Release/libvoid_engine.so"
-          test -f "$engine_so"
-          file "$engine_so"
-          ldd "$engine_so" | tee native-dependencies.txt
-          if grep -q "not found" native-dependencies.txt; then
-            echo "The native engine has unresolved shared-library dependencies."
-            exit 1
-          fi
-
-      - name: Check portable native C API
-        run: |
-          python - <<'PY'
-          import ctypes
-
-          library = ctypes.CDLL(
-              "build/native-engine/native/Release/libvoid_engine.so"
-          )
-          required = (
-              "ve_create", "ve_destroy", "ve_load", "ve_play", "ve_pause",
-              "ve_set_position_ms", "ve_set_volume", "ve_queue_add",
-              "ve_queue_next", "ve_queue_previous", "ve_queue_set_shuffle",
-              "ve_queue_set_repeat",
-          )
-          missing = [name for name in required if not hasattr(library, name)]
-          if missing:
-              raise SystemExit("Missing native API symbols: " + ", ".join(missing))
-          print("Portable VOID Engine C API loaded successfully.")
-          PY
-
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-          python -m pip install pyinstaller
-
       - name: Package Linux GStreamer application for Debian
         run: |
           engine_so="build/gstreamer-engine/native/Release/libvoid_engine.so"
@@ -211,47 +164,5 @@ jobs:
         with:
           name: VOID-PLAYER-deb-amd64
           path: VOID-PLAYER-Linux-amd64.deb
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Package application
-        run: |
-          engine_so="build/native-engine/native/Release/libvoid_engine.so"
-          python -m PyInstaller \
-            --noconfirm \
-            --clean \
-            --windowed \
-            --onedir \
-            --name Void-Player \
-            --add-binary "$engine_so:void_player/native" \
-            --collect-all PySide6.QtMultimedia \
-            --collect-all mutagen \
-            main.py
-
-      - name: Assemble AppDir
-        run: |
-          mkdir -p AppDir/usr/lib AppDir/usr/share/applications
-          mkdir -p AppDir/usr/share/icons/hicolor/scalable/apps
-
-          cp -a dist/Void-Player AppDir/usr/lib/
-          cp packaging/linux/void-player.desktop AppDir/
-          cp packaging/linux/void-player.desktop AppDir/usr/share/applications/
-          cp packaging/linux/void-player.svg AppDir/void-player.svg
-          cp packaging/linux/void-player.svg AppDir/usr/share/icons/hicolor/scalable/apps/
-          ln -sf void-player.svg AppDir/.DirIcon
-          cp packaging/linux/AppRun AppDir/AppRun
-          chmod +x AppDir/AppRun
-
-      - name: Build AppImage
-        run: |
-          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
-          chmod +x appimagetool
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir VOID-PLAYER-Linux-x86_64.AppImage
-
-      - name: Upload Linux AppImage
-        uses: actions/upload-artifact@v5
-        with:
-          name: VOID-PLAYER-linux-x86_64
-          path: VOID-PLAYER-Linux-x86_64.AppImage
           if-no-files-found: error
           retention-days: 14
