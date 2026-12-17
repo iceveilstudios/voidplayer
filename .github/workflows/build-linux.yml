@@ -148,7 +148,7 @@ jobs:
           Section: sound
           Priority: optional
           Architecture: amd64
-          Depends: libc6, libstdc++6, libgcc-s1, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
+          Depends: libc6, libstdc++6, libgcc-s1, libxcb-cursor0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
           Maintainer: Iceveil Studios
           Description: VOID PLAYER - offline desktop music player
            A lightweight desktop music player using the native GStreamer audio
