@@ -85,7 +85,7 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-The Windows GitHub Actions workflow performs these steps and packages the application as a single `VOID-PLAYER.exe`. The Linux workflow builds both a Debian `.deb` package using the GStreamer engine and the temporary AppImage using the previous miniaudio engine. Both workflows are triggered manually from the Actions page.
+The Windows GitHub Actions workflow performs these steps and packages the application as a single `VOID-PLAYER.exe`. The Linux workflow builds and validates a Debian `.deb` package using the native GStreamer engine. Both workflows are triggered manually from the Actions page.
 
 ## Build the native engine on Linux
 
@@ -110,7 +110,7 @@ python3 -m pip install -r requirements.txt
 python3 main.py
 ```
 
-The Linux workflow compiles and validates the GStreamer engine, packages a GStreamer-based `.deb`, and separately builds the existing miniaudio-based AppImage as a temporary fallback. The `.deb` installs the application under `/opt/void-player`, adds a launcher and desktop entry, and declares the GStreamer runtime packages as dependencies. Download the `VOID-PLAYER-deb-amd64` artifact from the successful GitHub Actions run. The workflow is triggered manually; it does not run on every push.
+The Linux workflow compiles and validates the GStreamer engine, then packages the application as a Debian `.deb`. The `.deb` installs the application under `/opt/void-player`, adds a launcher and desktop entry, and declares the GStreamer runtime packages as dependencies. Download the `VOID-PLAYER-deb-amd64` artifact from the successful GitHub Actions run. Linux distribution is provided through the `.deb`; the previous AppImage build has been retired. The workflow is triggered manually; it does not run on every push.
 
 ## Run the Python interface
 
