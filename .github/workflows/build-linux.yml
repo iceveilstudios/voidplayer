@@ -34,6 +34,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Python packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
       - name: Configure Linux GStreamer audio engine
         run: |
           cmake -S . -B build/gstreamer-engine \
