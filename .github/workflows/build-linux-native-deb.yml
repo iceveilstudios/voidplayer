@@ -1,0 +1,79 @@
+name: Build VOID Player Native Debian Package
+
+on:
+  push:
+    branches:
+      - experiment/linux-c-gtk4
+    paths:
+      - "linux-native/**"
+      - ".github/workflows/build-linux-native-deb.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config libgtk-4-dev dpkg-dev
+
+      - name: Configure
+        run: |
+          cmake -S linux-native -B build/linux-native \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr
+
+      - name: Compile
+        run: cmake --build build/linux-native --parallel
+
+      - name: Assemble Debian package
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKGROOT="$PWD/package-root"
+          mkdir -p "$PKGROOT/DEBIAN" "$PKGROOT/usr/share/applications"
+
+          DESTDIR="$PKGROOT" cmake --install build/linux-native
+
+          cat > "$PKGROOT/DEBIAN/control" <<'EOF'
+          Package: void-player-native
+          Version: 0.6.0~dev1
+          Section: sound
+          Priority: optional
+          Architecture: amd64
+          Depends: libc6, libgtk-4-1
+          Maintainer: Iceveil Studios
+          Description: Native GTK4 prototype of VOID Player
+           Experimental Linux-native interface prototype for VOID Player.
+          EOF
+
+          cat > "$PKGROOT/usr/share/applications/void-player-native.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=VOID Player Native
+          Comment=Experimental native GTK4 music player
+          Exec=void-player-native
+          Icon=audio-x-generic
+          Terminal=false
+          Categories=AudioVideo;Audio;Player;
+          StartupNotify=true
+          EOF
+
+          dpkg-deb --build --root-owner-group "$PKGROOT" "$PWD/void-player-native_0.6.0~dev1_amd64.deb"
+          dpkg-deb --info "$PWD/void-player-native_0.6.0~dev1_amd64.deb"
+          dpkg-deb --contents "$PWD/void-player-native_0.6.0~dev1_amd64.deb"
+
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v4
+        with:
+          name: VOID-PLAYER-Native-deb-amd64
+          path: void-player-native_0.6.0~dev1_amd64.deb
+          if-no-files-found: error
+          retention-days: 14
