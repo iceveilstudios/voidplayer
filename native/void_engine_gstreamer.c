@@ -49,8 +49,7 @@ static void ve_trace(const char* format, ...)
     va_list args;
     va_start(args, format);
     g_printerr("[VOID-GST] ");
-    g_printerr("%s", "");
-    g_vfprintf(stderr, format, args);
+    vfprintf(stderr, format, args);
     g_printerr("\n");
     va_end(args);
 }
