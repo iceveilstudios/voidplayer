@@ -6,7 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <limits.h>\n#include <stdarg.h>
+#include <limits.h>
+#include <stdarg.h>
 
 struct ve_context {
     GstElement* player;
@@ -50,7 +51,7 @@ static void ve_trace(const char* format, ...)
     g_printerr("[VOID-GST] ");
     g_printerr("%s", "");
     g_vfprintf(stderr, format, args);
-    g_printerr("\\n");
+    g_printerr("\n");
     va_end(args);
 }
 
