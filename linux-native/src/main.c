@@ -368,7 +368,11 @@ static void on_activate(GtkApplication *application, gpointer data)
     build_ui(state);
 
     GtkCssProvider *provider = gtk_css_provider_new();
-    gtk_css_provider_load_from_path(provider, "style.css");
+    const char *style_path = VOID_PLAYER_STYLE_PATH;
+    if (!g_file_test(style_path, G_FILE_TEST_IS_REGULAR))
+        style_path = "style.css";
+    if (g_file_test(style_path, G_FILE_TEST_IS_REGULAR))
+        gtk_css_provider_load_from_path(provider, style_path);
     gtk_style_context_add_provider_for_display(
         gtk_widget_get_display(state->window),
         GTK_STYLE_PROVIDER(provider),
