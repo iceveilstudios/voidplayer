@@ -6,6 +6,8 @@ on:
       - experiment/linux-c-gtk4
     paths:
       - "linux-native/**"
+      - "native/void_engine_gstreamer.c"
+      - "native/void_engine.h"
       - ".github/workflows/build-linux-native-prototype.yml"
   workflow_dispatch:
 
@@ -22,7 +24,7 @@ jobs:
       - name: Install GTK4 development dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config libgtk-4-dev
+          sudo apt-get install -y build-essential cmake pkg-config libgtk-4-dev libgstreamer1.0-dev
 
       - name: Configure
         run: cmake -S linux-native -B build/linux-native -DCMAKE_BUILD_TYPE=Release
