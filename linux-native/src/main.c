@@ -27,18 +27,26 @@ typedef struct {
     gboolean selection_mode;
 } AppState;
 
-static void play_track(AppState *state, int index)
+static void show_playback_error(AppState *state)
+{
+    GtkAlertDialog *dialog = gtk_alert_dialog_new("Não foi possível reproduzir esta música.");
+    gtk_alert_dialog_set_detail(dialog, ve_get_last_error(state->engine));
+    gtk_alert_dialog_show(dialog, GTK_WINDOW(state->window));
+    g_object_unref(dialog);
+}
+
+static gboolean play_track(AppState *state, int index)
 {
     if (!state->engine || index < 0 || (guint)index >= state->tracks->len)
-        return;
+        return FALSE;
+
     const char *path = g_ptr_array_index(state->tracks, (guint)index);
     if (!ve_load(state->engine, path) || !ve_play(state->engine)) {
-        GtkAlertDialog *dialog = gtk_alert_dialog_new("Não foi possível reproduzir esta música.");
-        gtk_alert_dialog_set_detail(dialog, ve_get_last_error(state->engine));
-        gtk_alert_dialog_show(dialog, GTK_WINDOW(state->window));
-        g_object_unref(dialog);
-        return;
+        show_playback_error(state);
+        gtk_button_set_label(GTK_BUTTON(state->play_button), "▶");
+        return FALSE;
     }
+
     state->current_index = index;
     ve_queue_set_current(state->engine, index);
     char *base = g_path_get_basename(path);
@@ -48,21 +56,27 @@ static void play_track(AppState *state, int index)
     gtk_widget_set_sensitive(state->play_button, TRUE);
     gtk_widget_set_sensitive(state->progress, TRUE);
     gtk_widget_queue_draw(state->playlist);
+    return TRUE;
 }
 
 static void play_previous(AppState *state)
 {
-    if (state->tracks->len == 0) return;
-    int index = state->current_index <= 0 ? (int)state->tracks->len - 1 : state->current_index - 1;
-    play_track(state, index);
+    if (!state->engine || state->tracks->len == 0) return;
+
+    int old_index = state->current_index;
+    int index = ve_queue_previous(state->engine);
+    if (index >= 0 && !play_track(state, index))
+        ve_queue_set_current(state->engine, old_index);
 }
 
 static void play_next(AppState *state)
 {
-    if (state->tracks->len == 0) return;
-    int index = state->current_index + 1;
-    if (index >= (int)state->tracks->len) index = 0;
-    play_track(state, index);
+    if (!state->engine || state->tracks->len == 0) return;
+
+    int old_index = state->current_index;
+    int index = ve_queue_next(state->engine, 0);
+    if (index >= 0 && !play_track(state, index))
+        ve_queue_set_current(state->engine, old_index);
 }
 
 static gboolean update_playback(gpointer data)
@@ -70,7 +84,15 @@ static gboolean update_playback(gpointer data)
     AppState *state = data;
     if (!state->engine) return G_SOURCE_CONTINUE;
     if (ve_is_at_end(state->engine)) {
-        play_next(state);
+        int old_index = state->current_index;
+        int next_index = ve_queue_next(state->engine, 1);
+        if (next_index >= 0) {
+            if (!play_track(state, next_index))
+                ve_queue_set_current(state->engine, old_index);
+        } else {
+            /* Fim da fila com repetição desligada: mantém a faixa atual parada. */
+            gtk_button_set_label(GTK_BUTTON(state->play_button), "▶");
+        }
         return G_SOURCE_CONTINUE;
     }
     guint64 pos = ve_get_position_ms(state->engine);
@@ -97,10 +119,13 @@ static void on_play_clicked(GtkButton *button, gpointer data)
     }
     if (ve_get_state(state->engine) == 1) {
         ve_pause(state->engine);
-        gtk_button_set_label(GTK_BUTTON(state->play_button), "▶");
-    } else {
-        ve_play(state->engine);
+        if (ve_get_state(state->engine) == 2)
+            gtk_button_set_label(GTK_BUTTON(state->play_button), "▶");
+    } else if (ve_play(state->engine)) {
         gtk_button_set_label(GTK_BUTTON(state->play_button), "Ⅱ");
+    } else {
+        show_playback_error(state);
+        gtk_button_set_label(GTK_BUTTON(state->play_button), "▶");
     }
 }
 
