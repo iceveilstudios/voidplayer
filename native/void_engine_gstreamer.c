@@ -200,7 +200,8 @@ int ve_load(ve_context* context, const char* utf8_path)
         return 0;
     }
 
-    GstStateChangeReturn ready_result = gst_element_set_state(context->player, GST_STATE_READY);\n    ve_trace("CALL set_state READY result=%d", (int)ready_result);
+    GstStateChangeReturn ready_result = gst_element_set_state(context->player, GST_STATE_READY);
+    ve_trace("CALL set_state READY result=%d", (int)ready_result);
 
     ve_clear_bus(context);
     g_object_set(context->player, "uri", uri, "volume", context->volume, NULL);
@@ -230,7 +231,8 @@ int ve_play(ve_context* context)
             (GstSeekFlags)(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT), 0);
     }
 
-    GstStateChangeReturn result = gst_element_set_state(context->player, GST_STATE_PLAYING);\n    ve_trace("CALL set_state PLAYING result=%d", (int)result);
+    GstStateChangeReturn result = gst_element_set_state(context->player, GST_STATE_PLAYING);
+    ve_trace("CALL set_state PLAYING result=%d", (int)result);
     if (result == GST_STATE_CHANGE_FAILURE) {
         ve_set_error(context, "Não foi possível iniciar a reprodução pelo GStreamer.");
         context->state = 0;
@@ -246,7 +248,8 @@ int ve_play(ve_context* context)
 void ve_pause(ve_context* context)
 {
     if (!context || !context->player || !context->current_uri) return;
-    GstStateChangeReturn result = gst_element_set_state(context->player, GST_STATE_PAUSED);\n    ve_trace("CALL set_state PAUSED result=%d", (int)result);
+    GstStateChangeReturn result = gst_element_set_state(context->player, GST_STATE_PAUSED);
+    ve_trace("CALL set_state PAUSED result=%d", (int)result);
     if (result == GST_STATE_CHANGE_FAILURE) {
         ve_set_error(context, "Não foi possível pausar a reprodução.");
         return;
