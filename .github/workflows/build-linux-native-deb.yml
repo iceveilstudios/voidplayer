@@ -22,7 +22,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config libgtk-4-dev dpkg-dev
+          sudo apt-get install -y build-essential cmake pkg-config libgtk-4-dev libgstreamer1.0-dev dpkg-dev
 
       - name: Configure
         run: |
@@ -48,7 +48,7 @@ jobs:
           Section: sound
           Priority: optional
           Architecture: amd64
-          Depends: libc6, libgtk-4-1
+          Depends: libc6, libgtk-4-1, libgstreamer1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
           Maintainer: Iceveil Studios
           Description: Native GTK4 prototype of VOID Player
            Experimental Linux-native interface prototype for VOID Player.
