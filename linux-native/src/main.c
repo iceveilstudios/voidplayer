@@ -155,10 +155,10 @@ static void remove_selected_tracks(AppState *state)
         GtkWidget *check = g_object_get_data(G_OBJECT(row), "track-check");
         if (check != NULL &&
             gtk_check_button_get_active(GTK_CHECK_BUTTON(check))) {
+            guint idx = (guint)gtk_list_box_row_get_index(GTK_LIST_BOX_ROW(row));
             gtk_list_box_remove(GTK_LIST_BOX(state->playlist), row);
             if (state->track_count > 0)
                 state->track_count--;
-            guint idx = (guint)gtk_list_box_row_get_index(GTK_LIST_BOX_ROW(row));
             if (idx < state->tracks->len) g_ptr_array_remove_index(state->tracks, idx);
         }
         row = next;
@@ -334,7 +334,7 @@ static void build_ui(AppState *state)
         "AZUL ESCURO", "VERMELHO ESCURO", "AZUL CLARO", "VERMELHO CLARO", NULL
     };
     state->theme_dropdown = gtk_drop_down_new_from_strings(themes);
-    gtk_drop_down_set_selected(GTK_DROP_DOWN(state->theme_dropdown), 2);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(state->theme_dropdown), 0);
     g_signal_connect(state->theme_dropdown, "notify::selected",
                      G_CALLBACK(on_theme_changed), state);
     gtk_box_append(GTK_BOX(header), state->theme_dropdown);
