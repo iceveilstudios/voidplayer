@@ -227,7 +227,7 @@ static void build_ui(AppState *state)
     gtk_box_append(GTK_BOX(root), content);
 
     state->sidebar = gtk_box_new(GTK_ORIENTATION_VERTICAL, 9);
-    gtk_widget_set_size_request(state->sidebar, 340, -1);
+    gtk_widget_set_size_request(state->sidebar, 390, -1);
     gtk_widget_add_css_class(state->sidebar, "sidebar");
     gtk_box_append(GTK_BOX(content), state->sidebar);
 
@@ -288,13 +288,16 @@ static void build_ui(AppState *state)
     GtkWidget *cover = gtk_label_new("SEM CAPA");
     gtk_widget_set_size_request(cover, 330, 330);
     gtk_widget_add_css_class(cover, "cover");
+    gtk_widget_set_halign(cover, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(player), cover);
 
     GtkWidget *track_title = gtk_label_new("NENHUMA MÚSICA SELECIONADA");
     gtk_widget_add_css_class(track_title, "now-playing-title");
+    gtk_widget_set_halign(track_title, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(player), track_title);
     GtkWidget *subtitle = gtk_label_new("ADICIONE MÚSICAS À SUA LISTA");
     gtk_widget_add_css_class(subtitle, "muted");
+    gtk_widget_set_halign(subtitle, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(player), subtitle);
 
     GtkWidget *progress = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
