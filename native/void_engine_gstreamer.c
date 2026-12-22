@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <limits.h>
+#include <limits.h>\n#include <stdarg.h>
 
 struct ve_context {
     GstElement* player;
@@ -36,16 +36,39 @@ static void ve_set_error(ve_context* context, const char* message)
     snprintf(context->last_error, sizeof(context->last_error), "%s", message);
 }
 
+static gboolean ve_trace_enabled(void)
+{
+    const char* value = g_getenv("VOID_GSTREAMER_TRACE");
+    return value && value[0] && strcmp(value, "0") != 0;
+}
+
+static void ve_trace(const char* format, ...)
+{
+    if (!ve_trace_enabled()) return;
+    va_list args;
+    va_start(args, format);
+    g_printerr("[VOID-GST] ");
+    g_printerr("%s", "");
+    g_vfprintf(stderr, format, args);
+    g_printerr("\\n");
+    va_end(args);
+}
+
+static const char* ve_state_name(GstState state)
+{
+    return gst_element_state_get_name(state);
+}
+
 static void ve_process_bus(ve_context* context)
 {
     if (!context || !context->bus) return;
 
     GstMessage* message = NULL;
-    while ((message = gst_bus_pop_filtered(
-                context->bus,
-                (GstMessageType)(GST_MESSAGE_ERROR | GST_MESSAGE_EOS))) != NULL) {
-        switch (GST_MESSAGE_TYPE(message)) {
+    while ((message = gst_bus_pop(context->bus)) != NULL) {
+        const GstMessageType type = GST_MESSAGE_TYPE(message);
+        switch (type) {
         case GST_MESSAGE_EOS:
+            ve_trace("BUS EOS source=%s", GST_OBJECT_NAME(message->src));
             context->ended = 1;
             context->state = 0;
             break;
@@ -53,6 +76,10 @@ static void ve_process_bus(ve_context* context)
             GError* error = NULL;
             gchar* debug_info = NULL;
             gst_message_parse_error(message, &error, &debug_info);
+            ve_trace("BUS ERROR source=%s message=%s debug=%s",
+                     GST_OBJECT_NAME(message->src),
+                     error ? error->message : "unknown",
+                     debug_info ? debug_info : "none");
             if (error) {
                 ve_set_error(context, error->message);
                 g_error_free(error);
@@ -61,6 +88,40 @@ static void ve_process_bus(ve_context* context)
             }
             g_free(debug_info);
             context->state = 0;
+            break;
+        }
+        case GST_MESSAGE_WARNING: {
+            GError* warning = NULL;
+            gchar* debug_info = NULL;
+            gst_message_parse_warning(message, &warning, &debug_info);
+            ve_trace("BUS WARNING source=%s message=%s debug=%s",
+                     GST_OBJECT_NAME(message->src),
+                     warning ? warning->message : "unknown",
+                     debug_info ? debug_info : "none");
+            if (warning) g_error_free(warning);
+            g_free(debug_info);
+            break;
+        }
+        case GST_MESSAGE_STATE_CHANGED:
+            if (message->src == GST_OBJECT(context->player)) {
+                GstState old_state, new_state, pending;
+                gst_message_parse_state_changed(message, &old_state, &new_state, &pending);
+                ve_trace("BUS STATE_CHANGED source=playbin old=%s new=%s pending=%s",
+                         ve_state_name(old_state), ve_state_name(new_state),
+                         ve_state_name(pending));
+            }
+            break;
+        case GST_MESSAGE_ASYNC_DONE:
+            ve_trace("BUS ASYNC_DONE source=%s", GST_OBJECT_NAME(message->src));
+            break;
+        case GST_MESSAGE_STREAM_START:
+            ve_trace("BUS STREAM_START source=%s", GST_OBJECT_NAME(message->src));
+            break;
+        case GST_MESSAGE_BUFFERING: {
+            gint percent = 0;
+            gst_message_parse_buffering(message, &percent);
+            ve_trace("BUS BUFFERING source=%s percent=%d",
+                     GST_OBJECT_NAME(message->src), percent);
             break;
         }
         default:
@@ -139,7 +200,7 @@ int ve_load(ve_context* context, const char* utf8_path)
         return 0;
     }
 
-    gst_element_set_state(context->player, GST_STATE_READY);
+    GstStateChangeReturn ready_result = gst_element_set_state(context->player, GST_STATE_READY);\n    ve_trace("CALL set_state READY result=%d", (int)ready_result);
 
     ve_clear_bus(context);
     g_object_set(context->player, "uri", uri, "volume", context->volume, NULL);
@@ -169,7 +230,7 @@ int ve_play(ve_context* context)
             (GstSeekFlags)(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT), 0);
     }
 
-    GstStateChangeReturn result = gst_element_set_state(context->player, GST_STATE_PLAYING);
+    GstStateChangeReturn result = gst_element_set_state(context->player, GST_STATE_PLAYING);\n    ve_trace("CALL set_state PLAYING result=%d", (int)result);
     if (result == GST_STATE_CHANGE_FAILURE) {
         ve_set_error(context, "Não foi possível iniciar a reprodução pelo GStreamer.");
         context->state = 0;
@@ -185,7 +246,7 @@ int ve_play(ve_context* context)
 void ve_pause(ve_context* context)
 {
     if (!context || !context->player || !context->current_uri) return;
-    GstStateChangeReturn result = gst_element_set_state(context->player, GST_STATE_PAUSED);
+    GstStateChangeReturn result = gst_element_set_state(context->player, GST_STATE_PAUSED);\n    ve_trace("CALL set_state PAUSED result=%d", (int)result);
     if (result == GST_STATE_CHANGE_FAILURE) {
         ve_set_error(context, "Não foi possível pausar a reprodução.");
         return;
