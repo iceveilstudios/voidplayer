@@ -1,4 +1,5 @@
 #include <gtk/gtk.h>
+#include "void_engine.h"
 
 typedef struct {
     GtkWidget *window;
@@ -9,9 +10,119 @@ typedef struct {
     GtkWidget *sidebar;
     GtkWidget *theme_dropdown;
     GtkWidget *cover;
+    GtkWidget *play_button;
+    GtkWidget *track_title;
+    GtkWidget *progress;
+    GtkWidget *elapsed_label;
+    GtkWidget *duration_label;
+    GtkWidget *volume;
+    ve_context *engine;
+    GPtrArray *tracks;
+    int current_index;
+    guint tick_source;
+    gboolean seeking;
     guint track_count;
     gboolean selection_mode;
 } AppState;
+
+static void play_track(AppState *state, int index)
+{
+    if (!state->engine || index < 0 || (guint)index >= state->tracks->len)
+        return;
+    const char *path = g_ptr_array_index(state->tracks, (guint)index);
+    if (!ve_load(state->engine, path) || !ve_play(state->engine)) {
+        GtkAlertDialog *dialog = gtk_alert_dialog_new("Não foi possível reproduzir esta música.");
+        gtk_alert_dialog_set_detail(dialog, ve_get_last_error(state->engine));
+        gtk_alert_dialog_show(dialog, GTK_WINDOW(state->window));
+        g_object_unref(dialog);
+        return;
+    }
+    state->current_index = index;
+    ve_queue_set_current(state->engine, index);
+    char *base = g_path_get_basename(path);
+    gtk_label_set_text(GTK_LABEL(state->track_title), base);
+    g_free(base);
+    gtk_button_set_label(GTK_BUTTON(state->play_button), "Ⅱ");
+    gtk_widget_set_sensitive(state->play_button, TRUE);
+    gtk_widget_set_sensitive(state->progress, TRUE);
+    gtk_widget_queue_draw(state->playlist);
+}
+
+static void play_previous(AppState *state)
+{
+    if (state->tracks->len == 0) return;
+    int index = state->current_index <= 0 ? (int)state->tracks->len - 1 : state->current_index - 1;
+    play_track(state, index);
+}
+
+static void play_next(AppState *state)
+{
+    if (state->tracks->len == 0) return;
+    int index = state->current_index + 1;
+    if (index >= (int)state->tracks->len) index = 0;
+    play_track(state, index);
+}
+
+static gboolean update_playback(gpointer data)
+{
+    AppState *state = data;
+    if (!state->engine) return G_SOURCE_CONTINUE;
+    if (ve_is_at_end(state->engine)) {
+        play_next(state);
+        return G_SOURCE_CONTINUE;
+    }
+    guint64 pos = ve_get_position_ms(state->engine);
+    guint64 duration = ve_get_duration_ms(state->engine);
+    if (!state->seeking && duration > 0)
+        gtk_range_set_value(GTK_RANGE(state->progress), (double)pos / (double)duration * 1000.0);
+    char current[32], total[32];
+    g_snprintf(current, sizeof(current), "%02u:%02u", (guint)(pos / 60000), (guint)((pos / 1000) % 60));
+    g_snprintf(total, sizeof(total), "%02u:%02u", (guint)(duration / 60000), (guint)((duration / 1000) % 60));
+    gtk_label_set_text(GTK_LABEL(state->elapsed_label), current);
+    gtk_label_set_text(GTK_LABEL(state->duration_label), total);
+    if (ve_get_state(state->engine) == 0)
+        gtk_button_set_label(GTK_BUTTON(state->play_button), "▶");
+    return G_SOURCE_CONTINUE;
+}
+
+static void on_play_clicked(GtkButton *button, gpointer data)
+{
+    (void)button;
+    AppState *state = data;
+    if (state->current_index < 0) {
+        if (state->tracks->len) play_track(state, 0);
+        return;
+    }
+    if (ve_get_state(state->engine) == 1) {
+        ve_pause(state->engine);
+        gtk_button_set_label(GTK_BUTTON(state->play_button), "▶");
+    } else {
+        ve_play(state->engine);
+        gtk_button_set_label(GTK_BUTTON(state->play_button), "Ⅱ");
+    }
+}
+
+static void on_seek(GtkRange *range, gpointer data)
+{
+    AppState *state = data;
+    if (state->seeking || !state->engine) return;
+    guint64 duration = ve_get_duration_ms(state->engine);
+    if (duration) ve_set_position_ms(state->engine,
+        (guint64)(gtk_range_get_value(range) / 1000.0 * (double)duration));
+}
+
+static void on_volume_changed(GtkRange *range, gpointer data)
+{
+    AppState *state = data;
+    if (state->engine) ve_set_volume(state->engine,
+        (float)(gtk_range_get_value(range) / 100.0));
+}
+
+static void on_track_activated(GtkListBox *box, GtkListBoxRow *row, gpointer data)
+{
+    (void)box;
+    play_track(data, gtk_list_box_row_get_index(row));
+}
 
 static void update_track_count(AppState *state)
 {
@@ -47,10 +158,19 @@ static void remove_selected_tracks(AppState *state)
             gtk_list_box_remove(GTK_LIST_BOX(state->playlist), row);
             if (state->track_count > 0)
                 state->track_count--;
+            guint idx = (guint)gtk_list_box_row_get_index(GTK_LIST_BOX_ROW(row));
+            if (idx < state->tracks->len) g_ptr_array_remove_index(state->tracks, idx);
         }
         row = next;
     }
     update_track_count(state);
+    if (state->engine) {
+        ve_stop(state->engine);
+        ve_queue_clear(state->engine);
+        for (guint i = 0; i < state->tracks->len; i++)
+            ve_queue_add(state->engine, g_ptr_array_index(state->tracks, i));
+        state->current_index = -1;
+    }
     state->selection_mode = FALSE;
     update_selection_mode(state);
 }
@@ -121,6 +241,8 @@ static void add_track(AppState *state, const char *path)
     gtk_list_box_append(GTK_LIST_BOX(state->playlist), row);
 
     state->track_count++;
+    g_ptr_array_add(state->tracks, g_strdup(path));
+    if (state->engine) ve_queue_add(state->engine, path);
     update_track_count(state);
     g_free(basename);
 }
@@ -259,6 +381,7 @@ static void build_ui(AppState *state)
     gtk_widget_add_css_class(scroller, "panel");
     state->playlist = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(state->playlist), GTK_SELECTION_NONE);
+    g_signal_connect(state->playlist, "row-activated", G_CALLBACK(on_track_activated), state);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), state->playlist);
     gtk_box_append(GTK_BOX(state->sidebar), scroller);
 
@@ -297,47 +420,50 @@ static void build_ui(AppState *state)
     gtk_widget_set_halign(state->cover, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(player), state->cover);
 
-    GtkWidget *track_title = gtk_label_new("NENHUMA MÚSICA SELECIONADA");
-    gtk_widget_add_css_class(track_title, "now-playing-title");
-    gtk_widget_set_halign(track_title, GTK_ALIGN_CENTER);
-    gtk_box_append(GTK_BOX(player), track_title);
+    state->track_title = gtk_label_new("NENHUMA MÚSICA SELECIONADA");
+    gtk_widget_add_css_class(state->track_title, "now-playing-title");
+    gtk_widget_set_halign(state->track_title, GTK_ALIGN_CENTER);
+    gtk_label_set_ellipsize(GTK_LABEL(state->track_title), PANGO_ELLIPSIZE_END);
+    gtk_box_append(GTK_BOX(player), state->track_title);
     GtkWidget *subtitle = gtk_label_new("ADICIONE MÚSICAS À SUA LISTA");
     gtk_widget_add_css_class(subtitle, "muted");
     gtk_widget_set_halign(subtitle, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(player), subtitle);
 
-    GtkWidget *progress = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
-    gtk_widget_set_sensitive(progress, FALSE);
-    gtk_box_append(GTK_BOX(player), progress);
+    state->progress = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 1000, 1);
+    gtk_widget_set_sensitive(state->progress, FALSE);
+    g_signal_connect(state->progress, "value-changed", G_CALLBACK(on_seek), state);
+    gtk_box_append(GTK_BOX(player), state->progress);
 
     GtkWidget *time_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *elapsed = gtk_label_new("00:00");
+    state->elapsed_label = gtk_label_new("00:00");
     GtkWidget *time_spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_hexpand(time_spacer, TRUE);
-    GtkWidget *duration = gtk_label_new("00:00");
-    gtk_widget_add_css_class(elapsed, "muted");
-    gtk_widget_add_css_class(duration, "muted");
-    gtk_box_append(GTK_BOX(time_row), elapsed);
+    state->duration_label = gtk_label_new("00:00");
+    gtk_widget_add_css_class(state->elapsed_label, "muted");
+    gtk_widget_add_css_class(state->duration_label, "muted");
+    gtk_box_append(GTK_BOX(time_row), state->elapsed_label);
     gtk_box_append(GTK_BOX(time_row), time_spacer);
-    gtk_box_append(GTK_BOX(time_row), duration);
+    gtk_box_append(GTK_BOX(time_row), state->duration_label);
     gtk_box_append(GTK_BOX(player), time_row);
 
     GtkWidget *controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_widget_set_halign(controls, GTK_ALIGN_CENTER);
     GtkWidget *shuffle = make_button("⤨", "Reprodução aleatória");
     GtkWidget *previous = make_button("|◀", "Música anterior");
-    GtkWidget *play = make_button("▶", "Reproduzir / Pausar");
+    state->play_button = make_button("▶", "Reproduzir / Pausar");
     GtkWidget *next = make_button("▶|", "Próxima música");
     GtkWidget *repeat = make_button("↻", "Modo de repetição");
-    gtk_widget_add_css_class(play, "play-button");
+    gtk_widget_add_css_class(state->play_button, "play-button");
+    g_signal_connect(state->play_button, "clicked", G_CALLBACK(on_play_clicked), state);
     gtk_widget_set_sensitive(shuffle, FALSE);
     gtk_widget_set_sensitive(previous, FALSE);
-    gtk_widget_set_sensitive(play, FALSE);
+    gtk_widget_set_sensitive(state->play_button, FALSE);
     gtk_widget_set_sensitive(next, FALSE);
     gtk_widget_set_sensitive(repeat, FALSE);
     gtk_box_append(GTK_BOX(controls), shuffle);
     gtk_box_append(GTK_BOX(controls), previous);
-    gtk_box_append(GTK_BOX(controls), play);
+    gtk_box_append(GTK_BOX(controls), state->play_button);
     gtk_box_append(GTK_BOX(controls), next);
     gtk_box_append(GTK_BOX(controls), repeat);
     gtk_box_append(GTK_BOX(player), controls);
@@ -347,12 +473,13 @@ static void build_ui(AppState *state)
     gtk_widget_add_css_class(volume_label, "muted");
     GtkWidget *volume_spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_hexpand(volume_spacer, TRUE);
-    GtkWidget *volume = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
-    gtk_range_set_value(GTK_RANGE(volume), 70);
-    gtk_widget_set_size_request(volume, 180, -1);
+    state->volume = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+    gtk_range_set_value(GTK_RANGE(state->volume), 70);
+    gtk_widget_set_size_request(state->volume, 180, -1);
+    g_signal_connect(state->volume, "value-changed", G_CALLBACK(on_volume_changed), state);
     gtk_box_append(GTK_BOX(volume_row), volume_label);
     gtk_box_append(GTK_BOX(volume_row), volume_spacer);
-    gtk_box_append(GTK_BOX(volume_row), volume);
+    gtk_box_append(GTK_BOX(volume_row), state->volume);
     gtk_box_append(GTK_BOX(player), volume_row);
 
     GtkWidget *bottom_spacer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -368,10 +495,17 @@ static void on_activate(GtkApplication *application, gpointer data)
 {
     AppState *state = data;
     state->window = gtk_application_window_new(application);
+    state->engine = ve_create();
+    state->tracks = g_ptr_array_new_with_free_func(g_free);
+    state->current_index = -1;
     gtk_window_set_title(GTK_WINDOW(state->window), "VOID PLAYER");
     gtk_window_set_default_size(GTK_WINDOW(state->window), 1180, 760);
     gtk_window_set_resizable(GTK_WINDOW(state->window), TRUE);
     build_ui(state);
+    if (state->engine) {
+        ve_set_volume(state->engine, 0.70f);
+        state->tick_source = g_timeout_add(200, update_playback, state);
+    }
 
     GtkCssProvider *provider = gtk_css_provider_new();
     const char *style_path = VOID_PLAYER_STYLE_PATH;
@@ -398,5 +532,8 @@ int main(int argc, char **argv)
     g_signal_connect(application, "activate", G_CALLBACK(on_activate), &state);
     int status = g_application_run(G_APPLICATION(application), argc, argv);
     g_object_unref(application);
+    if (state.tick_source) g_source_remove(state.tick_source);
+    if (state.engine) ve_destroy(state.engine);
+    if (state.tracks) g_ptr_array_unref(state.tracks);
     return status;
 }
