@@ -6,6 +6,7 @@ on:
       - experiment/linux-c-gtk4
     paths:
       - "linux-native/**"
+      - "native/**"
       - ".github/workflows/build-linux-native-deb.yml"
   workflow_dispatch:
 
