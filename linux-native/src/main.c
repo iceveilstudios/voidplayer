@@ -11,6 +11,8 @@ typedef struct {
     GtkWidget *theme_dropdown;
     GtkWidget *cover;
     GtkWidget *play_button;
+    GtkWidget *previous_button;
+    GtkWidget *next_button;
     GtkWidget *track_title;
     GtkWidget *progress;
     GtkWidget *elapsed_label;
@@ -122,6 +124,18 @@ static void on_track_activated(GtkListBox *box, GtkListBoxRow *row, gpointer dat
 {
     (void)box;
     play_track(data, gtk_list_box_row_get_index(row));
+}
+
+static void on_previous_clicked(GtkButton *button, gpointer data)
+{
+    (void)button;
+    play_previous(data);
+}
+
+static void on_next_clicked(GtkButton *button, gpointer data)
+{
+    (void)button;
+    play_next(data);
 }
 
 static void update_track_count(AppState *state)
@@ -244,6 +258,9 @@ static void add_track(AppState *state, const char *path)
     g_ptr_array_add(state->tracks, g_strdup(path));
     if (state->engine) ve_queue_add(state->engine, path);
     update_track_count(state);
+    gtk_widget_set_sensitive(state->play_button, TRUE);
+    gtk_widget_set_sensitive(state->previous_button, TRUE);
+    gtk_widget_set_sensitive(state->next_button, TRUE);
     g_free(basename);
 }
 
@@ -450,21 +467,23 @@ static void build_ui(AppState *state)
     GtkWidget *controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_widget_set_halign(controls, GTK_ALIGN_CENTER);
     GtkWidget *shuffle = make_button("⤨", "Reprodução aleatória");
-    GtkWidget *previous = make_button("|◀", "Música anterior");
+    state->previous_button = make_button("|◀", "Música anterior");
+    g_signal_connect(state->previous_button, "clicked", G_CALLBACK(on_previous_clicked), state);
     state->play_button = make_button("▶", "Reproduzir / Pausar");
-    GtkWidget *next = make_button("▶|", "Próxima música");
+    state->next_button = make_button("▶|", "Próxima música");
+    g_signal_connect(state->next_button, "clicked", G_CALLBACK(on_next_clicked), state);
     GtkWidget *repeat = make_button("↻", "Modo de repetição");
     gtk_widget_add_css_class(state->play_button, "play-button");
     g_signal_connect(state->play_button, "clicked", G_CALLBACK(on_play_clicked), state);
     gtk_widget_set_sensitive(shuffle, FALSE);
-    gtk_widget_set_sensitive(previous, FALSE);
+    gtk_widget_set_sensitive(state->previous_button, FALSE);
     gtk_widget_set_sensitive(state->play_button, FALSE);
-    gtk_widget_set_sensitive(next, FALSE);
+    gtk_widget_set_sensitive(state->next_button, FALSE);
     gtk_widget_set_sensitive(repeat, FALSE);
     gtk_box_append(GTK_BOX(controls), shuffle);
-    gtk_box_append(GTK_BOX(controls), previous);
+    gtk_box_append(GTK_BOX(controls), state->previous_button);
     gtk_box_append(GTK_BOX(controls), state->play_button);
-    gtk_box_append(GTK_BOX(controls), next);
+    gtk_box_append(GTK_BOX(controls), state->next_button);
     gtk_box_append(GTK_BOX(controls), repeat);
     gtk_box_append(GTK_BOX(player), controls);
 
