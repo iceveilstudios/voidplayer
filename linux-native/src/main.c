@@ -8,6 +8,7 @@ typedef struct {
     GtkWidget *confirm_button;
     GtkWidget *sidebar;
     GtkWidget *theme_dropdown;
+    GtkWidget *cover;
     guint track_count;
     gboolean selection_mode;
 } AppState;
@@ -98,7 +99,10 @@ static void add_track(AppState *state, const char *path)
     GtkWidget *row = gtk_list_box_row_new();
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 9);
     GtkWidget *check = gtk_check_button_new();
+    GtkWidget *artwork = gtk_image_new_from_icon_name("audio-x-generic-symbolic");
     GtkWidget *label = gtk_label_new(NULL);
+    gtk_image_set_pixel_size(GTK_IMAGE(artwork), 26);
+    gtk_widget_add_css_class(artwork, "track-art");
     char *basename = g_path_get_basename(path);
 
     gtk_widget_add_css_class(row, "track-row");
@@ -109,6 +113,7 @@ static void add_track(AppState *state, const char *path)
     gtk_widget_set_hexpand(label, TRUE);
     gtk_widget_set_visible(check, state->selection_mode);
     gtk_box_append(GTK_BOX(box), check);
+    gtk_box_append(GTK_BOX(box), artwork);
     gtk_box_append(GTK_BOX(box), label);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), box);
     g_object_set_data(G_OBJECT(row), "track-check", check);
@@ -163,8 +168,9 @@ static void on_toggle_sidebar(GtkButton *button, gpointer data)
 {
     (void)button;
     AppState *state = data;
-    gtk_widget_set_visible(state->sidebar,
-        !gtk_widget_get_visible(state->sidebar));
+    gboolean visible = !gtk_widget_get_visible(state->sidebar);
+    gtk_widget_set_visible(state->sidebar, visible);
+    gtk_widget_set_size_request(state->cover, visible ? 410 : 520, visible ? 410 : 520);
 }
 
 static void on_theme_changed(GObject *object, GParamSpec *pspec, gpointer data)
@@ -227,7 +233,7 @@ static void build_ui(AppState *state)
     gtk_box_append(GTK_BOX(root), content);
 
     state->sidebar = gtk_box_new(GTK_ORIENTATION_VERTICAL, 9);
-    gtk_widget_set_size_request(state->sidebar, 390, -1);
+    gtk_widget_set_size_request(state->sidebar, 300, -1);
     gtk_widget_add_css_class(state->sidebar, "sidebar");
     gtk_box_append(GTK_BOX(content), state->sidebar);
 
@@ -285,11 +291,11 @@ static void build_ui(AppState *state)
     gtk_widget_set_vexpand(top_spacer, TRUE);
     gtk_box_append(GTK_BOX(player), top_spacer);
 
-    GtkWidget *cover = gtk_label_new("SEM CAPA");
-    gtk_widget_set_size_request(cover, 330, 330);
-    gtk_widget_add_css_class(cover, "cover");
-    gtk_widget_set_halign(cover, GTK_ALIGN_CENTER);
-    gtk_box_append(GTK_BOX(player), cover);
+    state->cover = gtk_label_new("SEM CAPA");
+    gtk_widget_set_size_request(state->cover, 410, 410);
+    gtk_widget_add_css_class(state->cover, "cover");
+    gtk_widget_set_halign(state->cover, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(player), state->cover);
 
     GtkWidget *track_title = gtk_label_new("NENHUMA MÚSICA SELECIONADA");
     gtk_widget_add_css_class(track_title, "now-playing-title");
@@ -379,7 +385,8 @@ static void on_activate(GtkApplication *application, gpointer data)
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(provider);
 
-    gtk_widget_add_css_class(state->window, "light-blue");
+    gtk_widget_add_css_class(state->window, "void-player");
+    gtk_widget_add_css_class(state->window, "dark-blue");
     gtk_window_present(GTK_WINDOW(state->window));
 }
 
