@@ -519,7 +519,7 @@ class MainWindow(QMainWindow):
         self.cover.setText("")
 
     def _update_cover_size(self):
-        expanded = not self.sidebar_panel.isVisible()
+        expanded = self.sidebar_panel.isHidden()
         height_limit = int(self.height() * (0.53 if expanded else 0.37))
         width_limit = int(self.width() * (0.48 if expanded else 0.30))
         preferred = 370 if expanded else 255
@@ -570,7 +570,7 @@ class MainWindow(QMainWindow):
                            and needle not in item.toolTip().casefold())
 
     def _toggle_sidebar(self):
-        visible = not self.sidebar_panel.isVisible()
+        visible = self.sidebar_panel.isHidden()
         self.sidebar_panel.setVisible(visible)
         self.sidebar_toggle_button.setToolTip(
             "Ocultar lista de reprodução" if visible else "Mostrar lista de reprodução"
@@ -625,6 +625,7 @@ class MainWindow(QMainWindow):
             self.current_index = -1
             self.track_title.setText("NENHUMA MÚSICA SELECIONADA")
             self.track_subtitle.setText("ADICIONE MÚSICAS À SUA LISTA")
+            self._cover_pixmap = None
             self.cover.clear()
             self.cover.setText("SEM CAPA")
             self._set_accent(self._base_accent)
