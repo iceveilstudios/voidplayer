@@ -2,6 +2,12 @@ name: Build VOID PLAYER (Linux)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - testing
+    paths:
+      - "void_player/**"
+      - ".github/workflows/build-linux.yml"
 
 permissions:
   contents: read
