@@ -55,10 +55,17 @@ class MainWindow(QMainWindow):
         self.repeat_enabled = False
         self._cover_glow = None
         self._settings = QSettings("Iceveil Studios", "VOID Player")
-        self.theme_name = self._settings.value("theme", "dark-blue", type=str)
-        if self.theme_name not in {"dark-blue", "dark-red", "light-blue", "light-red"}:
-            self.theme_name = "dark-blue"
-        self.accent_color = QColor("#315fbd")
+        saved_theme = self._settings.value("theme", "dark", type=str)
+        # Migrate the four legacy themes to the new two-mode palette.
+        if saved_theme.startswith("light-"):
+            self.theme_name = "light"
+        elif saved_theme in {"dark-blue", "dark-red", "dark"}:
+            self.theme_name = "dark"
+        elif saved_theme == "light":
+            self.theme_name = "light"
+        else:
+            self.theme_name = "dark"
+        self.accent_color = QColor("#B51226")
         self._base_accent = QColor(self.accent_color)
 
         self._build_ui()
@@ -68,6 +75,7 @@ class MainWindow(QMainWindow):
         self._apply_theme()
         self._update_artwork_glow()
         self._update_mode_buttons()
+        self._update_cover_size()
         self.audio.set_volume(70)
 
     def _build_ui(self):
@@ -94,10 +102,8 @@ class MainWindow(QMainWindow):
         header.addWidget(brand)
         header.addStretch()
         self.theme_selector = QComboBox()
-        self.theme_selector.addItem("AZUL ESCURO", "dark-blue")
-        self.theme_selector.addItem("VERMELHO ESCURO", "dark-red")
-        self.theme_selector.addItem("AZUL CLARO", "light-blue")
-        self.theme_selector.addItem("VERMELHO CLARO", "light-red")
+        self.theme_selector.addItem("ESCURO", "dark")
+        self.theme_selector.addItem("CLARO", "light")
         header.addWidget(self.theme_selector)
         self.sidebar_toggle_button = QPushButton("☷")
         self.sidebar_toggle_button.setToolTip("Mostrar / ocultar lista de reprodução")
@@ -161,8 +167,9 @@ class MainWindow(QMainWindow):
 
         self.cover = QLabel("SEM CAPA")
         self.cover.setObjectName("cover")
-        self.cover.setFixedSize(190, 190)
+        self.cover.setFixedSize(250, 250)
         self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._cover_pixmap = None
         self.cover.setScaledContents(False)
         player_panel.addWidget(self.cover, alignment=Qt.AlignmentFlag.AlignHCenter)
 
@@ -492,19 +499,38 @@ class MainWindow(QMainWindow):
             f"{artist or 'artista desconhecido'}  ·  {album or 'álbum desconhecido'}"
         )
         pixmap, color = load_track_artwork(str(path))
-        if pixmap is not None:
-            self.cover.setPixmap(
-                pixmap.scaled(
-                    self.cover.size(),
-                    Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
-            self.cover.setText("")
-        else:
+        self._cover_pixmap = pixmap
+        self._render_cover()
+        self._set_accent(color or self._base_accent)
+
+    def _render_cover(self):
+        if self._cover_pixmap is None or self._cover_pixmap.isNull():
             self.cover.clear()
             self.cover.setText("NO ARTWORK")
-        self._set_accent(color or self._base_accent)
+            return
+
+        # Keep the complete artwork visible; never crop or stretch it.
+        scaled = self._cover_pixmap.scaled(
+            self.cover.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        self.cover.setPixmap(scaled)
+        self.cover.setText("")
+
+    def _update_cover_size(self):
+        expanded = not self.sidebar_panel.isVisible()
+        height_limit = int(self.height() * (0.53 if expanded else 0.37))
+        width_limit = int(self.width() * (0.48 if expanded else 0.30))
+        preferred = 370 if expanded else 255
+        size = max(190, min(preferred, height_limit, width_limit))
+        self.cover.setFixedSize(size, size)
+        self._render_cover()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "cover") and hasattr(self, "sidebar_panel"):
+            self._update_cover_size()
 
     def _set_accent(self, color: QColor):
         self.accent_color = QColor(color)
@@ -549,6 +575,7 @@ class MainWindow(QMainWindow):
         self.sidebar_toggle_button.setToolTip(
             "Ocultar lista de reprodução" if visible else "Mostrar lista de reprodução"
         )
+        self._update_cover_size()
 
     def _remove_selected_tracks(self):
         rows = sorted(
@@ -624,13 +651,11 @@ class MainWindow(QMainWindow):
 
     def _apply_theme(self):
         themes = {
-            "dark-blue": ("#070b14", "#111a2b", "#315fbd"),
-            "dark-red": ("#120809", "#261014", "#c83245"),
-            "light-blue": ("#eaf1f8", "#d7e4f2", "#3478b9"),
-            "light-red": ("#f8eded", "#f0dada", "#c43b4b"),
+            "dark": ("#090708", "#1B1012", "#B51226"),
+            "light": ("#F1EEEE", "#FFFFFF", "#B51226"),
         }
         background, panel, accent = themes.get(
-            self.theme_name, themes["dark-blue"]
+            self.theme_name, themes["dark"]
         )
         self._theme_background = background
         self._theme_panel = panel
@@ -647,12 +672,12 @@ class MainWindow(QMainWindow):
         accent_hover = self.accent_color.lighter(118).name()
         red, green, blue, _ = self.accent_color.getRgb()
         ambient_glow = f"rgba({red}, {green}, {blue}, 58)"
-        light_theme = self.theme_name.startswith("light-")
-        background = getattr(self, "_theme_background", "#070b14")
-        panel = getattr(self, "_theme_panel", "#111a2b")
-        foreground = "#202631" if light_theme else "#eeeeee"
-        muted = "#647080" if light_theme else "#8993a3"
-        border = "#c4d0dc" if light_theme else "#283247"
+        light_theme = self.theme_name == "light"
+        background = getattr(self, "_theme_background", "#090708")
+        panel = getattr(self, "_theme_panel", "#1B1012")
+        foreground = "#21191A" if light_theme else "#F2EDEE"
+        muted = "#76696B" if light_theme else "#9D8E91"
+        border = "#D8CBCD" if light_theme else "#382126"
         self.setStyleSheet(f"""
             QMainWindow, QWidget {{
                 background-color: {background};
