@@ -110,7 +110,7 @@ class MainWindow(QMainWindow):
         title_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
         brand.setFont(title_font)
 
-        version = QLabel("0.5.0")
+        version = QLabel("1.0.0")
         version.setObjectName("muted")
         brand_group = QWidget()
         brand_layout = QHBoxLayout(brand_group)
