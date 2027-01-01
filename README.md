@@ -2,7 +2,7 @@
 
 A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
-**Version:** 1.0.0  
+**Version:** 1.0.1  
 **Platforms:** Windows x64 and Linux x86_64  
 **Native engine:** C + GStreamer on Linux; C + miniaudio on Windows  
 **Interface and complementary features:** Python + PySide6  
