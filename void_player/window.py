@@ -43,7 +43,7 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("VOID PLAYER")
-        self._logo_path = Path(__file__).resolve().parent / "assets" / "void-player.svg"
+        self._logo_path = Path(__file__).resolve().parent / "assets" / "void-player.png"
         if self._logo_path.is_file():
             self.setWindowIcon(QIcon(str(self._logo_path)))
         self.setMinimumSize(820, 600)
