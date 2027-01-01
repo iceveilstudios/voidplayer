@@ -118,6 +118,7 @@ jobs:
             --distpath dist-deb \
             --workpath build/pyinstaller-deb \
             --add-binary "$engine_so:void_player/native" \
+            --add-data "packaging/linux/void-player.svg:void_player/assets" \
             --collect-all mutagen \
             main.py
 
