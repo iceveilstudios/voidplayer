@@ -65,7 +65,7 @@ class MainWindow(QMainWindow):
             self.theme_name = "light"
         else:
             self.theme_name = "dark"
-        self.accent_color = QColor("#B51226")
+        self.accent_color = QColor("#F01835")
         self._base_accent = QColor(self.accent_color)
 
         self._build_ui()
@@ -80,6 +80,7 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self):
         central = QWidget(self)
+        central.setObjectName("centralSurface")
         root = QVBoxLayout(central)
         root.setContentsMargins(25, 20, 25, 18)
         root.setSpacing(13)
@@ -187,9 +188,13 @@ class MainWindow(QMainWindow):
         self.progress = QSlider(Qt.Orientation.Horizontal)
         self.progress.setRange(0, 0)
         self.progress.setEnabled(False)
-        player_panel.addWidget(self.progress)
+        self.progress.setMaximumWidth(760)
+        player_panel.addWidget(self.progress, alignment=Qt.AlignmentFlag.AlignHCenter)
 
-        time_row = QHBoxLayout()
+        time_container = QWidget()
+        time_container.setMaximumWidth(760)
+        time_row = QHBoxLayout(time_container)
+        time_row.setContentsMargins(0, 0, 0, 0)
         self.current_time = QLabel("00:00")
         self.total_time = QLabel("00:00")
         self.current_time.setObjectName("muted")
@@ -197,34 +202,32 @@ class MainWindow(QMainWindow):
         time_row.addWidget(self.current_time)
         time_row.addStretch()
         time_row.addWidget(self.total_time)
-        player_panel.addLayout(time_row)
+        player_panel.addWidget(time_container, alignment=Qt.AlignmentFlag.AlignHCenter)
 
         controls = QHBoxLayout()
-        controls.setSpacing(9)
+        controls.setSpacing(10)
         controls.addStretch()
         self.previous_button = QPushButton("|◀")
         self.previous_button.setToolTip("Música anterior")
+        self.shuffle_button = QPushButton("⤨")
+        self.shuffle_button.setObjectName("modeButton")
+        self.shuffle_button.setCheckable(True)
+        self.shuffle_button.setToolTip("Reproduzir em ordem aleatória")
         self.play_button = QPushButton("▶")
         self.play_button.setObjectName("playButton")
         self.play_button.setToolTip("Reproduzir / Pausar")
         self.next_button = QPushButton("▶|")
         self.next_button.setToolTip("Próxima música")
-        for button in (self.previous_button, self.play_button, self.next_button):
-            button.setMinimumSize(49, 44)
+        self.repeat_button = QPushButton("↻")
+        self.repeat_button.setObjectName("modeButton")
+        self.repeat_button.setToolTip("Repetição: desligada")
+        for button in (self.previous_button, self.shuffle_button, self.play_button,
+                       self.repeat_button, self.next_button):
+            button.setFixedSize(44, 42)
             controls.addWidget(button)
+        self.play_button.setFixedSize(50, 46)
         controls.addStretch()
         player_panel.addLayout(controls)
-
-        modes = QHBoxLayout()
-        modes.setSpacing(8)
-        self.shuffle_button = QPushButton("⤨")
-        self.shuffle_button.setCheckable(True)
-        self.shuffle_button.setToolTip("Reproduzir em ordem aleatória")
-        self.repeat_button = QPushButton("↻")
-        self.repeat_button.setToolTip("Repetição: desligada")
-        modes.addWidget(self.shuffle_button)
-        modes.addWidget(self.repeat_button)
-        player_panel.addLayout(modes)
 
         volume_row = QHBoxLayout()
         volume_label = QLabel("VOLUME")
@@ -520,11 +523,20 @@ class MainWindow(QMainWindow):
 
     def _update_cover_size(self):
         expanded = self.sidebar_panel.isHidden()
-        height_limit = int(self.height() * (0.53 if expanded else 0.37))
-        width_limit = int(self.width() * (0.48 if expanded else 0.30))
-        preferred = 370 if expanded else 255
-        size = max(190, min(preferred, height_limit, width_limit))
-        self.cover.setFixedSize(size, size)
+        max_width = int(self.width() * (0.48 if expanded else 0.31))
+        max_height = int(self.height() * (0.49 if expanded else 0.34))
+        max_width = max(180, max_width)
+        max_height = max(160, max_height)
+
+        if self._cover_pixmap is not None and not self._cover_pixmap.isNull():
+            # Size the cover widget itself to the artwork aspect ratio.
+            target = self._cover_pixmap.size().scaled(
+                max_width, max_height, Qt.AspectRatioMode.KeepAspectRatio
+            )
+            self.cover.setFixedSize(target)
+        else:
+            fallback = min(220, max_width, max_height)
+            self.cover.setFixedSize(fallback, fallback)
         self._render_cover()
 
     def resizeEvent(self, event):
@@ -541,10 +553,10 @@ class MainWindow(QMainWindow):
         if self._cover_glow is None:
             self._cover_glow = QGraphicsDropShadowEffect(self.cover)
             self.cover.setGraphicsEffect(self._cover_glow)
-        self._cover_glow.setBlurRadius(34)
+        self._cover_glow.setBlurRadius(48)
         self._cover_glow.setOffset(0, 0)
         glow_color = QColor(self.accent_color)
-        glow_color.setAlpha(125)
+        glow_color.setAlpha(105)
         self._cover_glow.setColor(glow_color)
 
     def _update_play_button(self, state):
@@ -652,8 +664,8 @@ class MainWindow(QMainWindow):
 
     def _apply_theme(self):
         themes = {
-            "dark": ("#090708", "#1B1012", "#B51226"),
-            "light": ("#F1EEEE", "#FFFFFF", "#B51226"),
+            "dark": ("#090708", "#1B1012", "#F01835"),
+            "light": ("#F1EEEE", "#FFFFFF", "#F01835"),
         }
         background, panel, accent = themes.get(
             self.theme_name, themes["dark"]
@@ -673,6 +685,8 @@ class MainWindow(QMainWindow):
         accent_hover = self.accent_color.lighter(118).name()
         red, green, blue, _ = self.accent_color.getRgb()
         ambient_glow = f"rgba({red}, {green}, {blue}, 58)"
+        side_glow = f"rgba({red}, {green}, {blue}, 38)"
+        soft_glow = f"rgba({red}, {green}, {blue}, 13)"
         light_theme = self.theme_name == "light"
         background = getattr(self, "_theme_background", "#090708")
         panel = getattr(self, "_theme_panel", "#1B1012")
@@ -680,12 +694,20 @@ class MainWindow(QMainWindow):
         muted = "#76696B" if light_theme else "#9D8E91"
         border = "#D8CBCD" if light_theme else "#382126"
         self.setStyleSheet(f"""
-            QMainWindow, QWidget {{
-                background-color: {background};
+            QMainWindow {{
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                    stop:0 {side_glow}, stop:0.18 {soft_glow},
+                    stop:0.50 {background}, stop:0.82 {soft_glow},
+                    stop:1 {side_glow});
+                color: {foreground};
+            }}
+            QWidget {{
+                background-color: transparent;
                 color: {foreground};
                 font-family: "Segoe UI", "DejaVu Sans", sans-serif;
                 font-size: 9pt;
             }}
+            QWidget#centralSurface {{ background: transparent; }}
             QLabel#brand {{
                 color: {foreground}; font-size: 19pt; font-weight: 800;
                 padding: 7px 13px; border-radius: 9px;
@@ -714,6 +736,8 @@ class MainWindow(QMainWindow):
             QPushButton#openButton {{ background: {panel}; border: 1px solid {accent}; color: {foreground}; letter-spacing: 1px; }}
             QPushButton#playButton {{ background: {accent}; color: white; border: 1px solid {accent}; font-size: 15pt; border-radius: 22px; }}
             QPushButton#playButton:hover {{ background: {accent_hover}; }}
+            QPushButton#modeButton {{ min-width: 42px; max-width: 42px;
+                min-height: 40px; max-height: 40px; padding: 0; }}
             QSlider::groove:horizontal {{ background: {border}; height: 5px; border-radius: 2px; }}
             QSlider::handle:horizontal {{ background: {foreground}; width: 12px; margin: -4px 0; border-radius: 6px; }}
             QSlider::sub-page:horizontal {{ background: {accent}; }}
