@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QSize, QSettings
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
     QGraphicsDropShadowEffect,
@@ -43,6 +43,9 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("VOID PLAYER")
+        self._logo_path = Path(__file__).resolve().parent / "assets" / "void-player-logo.svg"
+        if self._logo_path.is_file():
+            self.setWindowIcon(QIcon(str(self._logo_path)))
         self.setMinimumSize(820, 600)
         self.resize(1040, 720)
 
@@ -86,6 +89,15 @@ class MainWindow(QMainWindow):
         root.setSpacing(13)
 
         header = QHBoxLayout()
+        brand_mark = QLabel()
+        brand_mark.setObjectName("brandMark")
+        if self._logo_path.is_file():
+            brand_mark.setPixmap(
+                QPixmap(str(self._logo_path)).scaled(
+                    38, 38, Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
         brand = QLabel("VOID PLAYER")
         brand.setObjectName("brand")
         available_fonts = set(QFontDatabase.families())
@@ -100,7 +112,13 @@ class MainWindow(QMainWindow):
 
         version = QLabel("0.5.0")
         version.setObjectName("muted")
-        header.addWidget(brand)
+        brand_group = QWidget()
+        brand_layout = QHBoxLayout(brand_group)
+        brand_layout.setContentsMargins(0, 0, 0, 0)
+        brand_layout.setSpacing(10)
+        brand_layout.addWidget(brand_mark, alignment=Qt.AlignmentFlag.AlignVCenter)
+        brand_layout.addWidget(brand, alignment=Qt.AlignmentFlag.AlignVCenter)
+        header.addWidget(brand_group)
         header.addStretch()
         self.theme_selector = QComboBox()
         self.theme_selector.addItem("ESCURO", "dark")
@@ -235,6 +253,7 @@ class MainWindow(QMainWindow):
         self.volume_slider = QSlider(Qt.Orientation.Horizontal)
         self.volume_slider.setRange(0, 100)
         self.volume_slider.setValue(70)
+        self.volume_slider.setFixedWidth(280)
         volume_row.addWidget(volume_label)
         volume_row.addStretch()
         volume_row.addWidget(self.volume_slider)
@@ -707,7 +726,16 @@ class MainWindow(QMainWindow):
                 font-family: "Segoe UI", "DejaVu Sans", sans-serif;
                 font-size: 9pt;
             }}
-            QWidget#centralSurface {{ background: transparent; }}
+            QWidget#centralSurface {{
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                    stop:0 {side_glow}, stop:0.18 {soft_glow},
+                    stop:0.50 {background}, stop:0.82 {soft_glow},
+                    stop:1 {side_glow});
+                color: {foreground};
+            }}
+            QLabel#brandMark {{
+                background: transparent; padding: 0; border: none;
+            }}
             QLabel#brand {{
                 color: {foreground}; font-size: 19pt; font-weight: 800;
                 padding: 7px 13px; border-radius: 9px;
